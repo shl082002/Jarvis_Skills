@@ -57,6 +57,17 @@ binaries like `venv/bin/uvicorn`), so signals reach the real process.
 6. **The registry is maintained like the ledger.** New service, changed
    port, new env requirement → the registry changes in the same session,
    and at day-close it must match reality.
+7. **Preserve the feedback loop.** A healthy exact-worktree process stays up
+   through ordinary edits. Prefer frontend HMR and a proven backend reloader;
+   restart only for environment, dependencies, startup configuration,
+   worktree routing, unreloadable code, or failed health. Batch unavoidable
+   restarts into one manual-test handoff.
+8. **Prove reload ownership first.** Before adding `--reload`, demonstrate that
+   `svc down` owns and terminates the reloader plus every worker/listener. A
+   convenient reloader that leaves orphan children is not a supported service.
+9. **Portable cockpit is opt-in in AI_Con.** Do not restore or start the
+   installed-kit cockpit entry unless Mr. Stark explicitly asks. Local cockpit
+   development uses separately named services rooted in `.jarvis/local-kit`.
 
 ## Bootstrapping a project
 

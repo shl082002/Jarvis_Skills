@@ -58,6 +58,33 @@ the live queue and `PCR_DOCS` is the durable authority. `TRACKER.md` is legacy
 read-only: no import, export, restart, or Task write may change it. Seed current
 initiatives explicitly with a validated `pcr_path`; never bulk-import history.
 
+## AI_Con local-first boundary
+
+The installed portable-kit cockpit is opt-in. Do not register, start, health,
+open, or use it unless Mr. Stark explicitly asks for the kit cockpit. Ordinary
+AI_Con cockpit improvement uses `.jarvis/local-kit` and separately named local
+development services; it never mutates `.jarvis/kit` or portable `Jarvis_Skills`.
+
+## Observed Codex lifecycle
+
+When the AI_Con local cockpit is active, project real fleet state through:
+
+```text
+.jarvis/local-kit/bin/codex-collab-event --workroom .jarvis \
+  --run-id <unique-cycle-id> --agent-id <fleet-role> --role <role> \
+  --mission <mission> --phase <phase> --status <running|done|failed|stopped> \
+  [--task-id T-N]
+```
+
+- Emit `running` only after a collaboration launch succeeds.
+- Refresh `running` only after an observed mailbox/status update.
+- Emit the actual terminal state after completion, failure, or interruption.
+- Use one collision-safe run ID per collaboration cycle; never reuse the fleet
+  role as the run primary key.
+- Never scrape Codex transcripts or invent process telemetry. If observation
+  stops, allow the run to become stale/unknown.
+- HAPPY's manual beat remains a fallback, not the normal Codex path.
+
 ## After lights on
 
 Confirm with `svc status` (observed, not assumed). Offer the loopback URL.
