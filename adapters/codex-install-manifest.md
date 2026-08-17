@@ -7,11 +7,14 @@
    `.agents/skills/`, and the selected `PCR_DOCS` initiatives.
 3. Run the disposable rehearsal with the exact current PCR paths and require
    every check to pass.
+4. Confirm port `5678` is available for AI_Con and no existing `cockpit` stanza
+   disagrees with the coupled command/port contract.
 
 ## Real install command
 
 ```bash
-/path/to/Jarvis_Skills/adapters/install.sh codex /path/to/project
+JARVIS_COCKPIT_PORT=5678 \
+  /path/to/Jarvis_Skills/adapters/install.sh codex /path/to/project
 ```
 
 Expected mutations:
@@ -20,8 +23,14 @@ Expected mutations:
   when the corresponding kit executable exists;
 - replace the kit-owned stage
   `.jarvis/kit/{agents,commands,skills,assets,sidecars,bin}`;
+- exclude `.venv`, `venv`, `node_modules`, `__pycache__`, `*.pyc`, `*.pyo`,
+  `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.cache`, `.tox`, `.nox`,
+  `.vite`, `.parcel-cache`, and `.turbo`, while preserving tracked
+  `sidecars/cockpit/web/dist` byte-for-byte;
 - create `.jarvis/control-plane.json` with Codex/PCR safety policy if absent;
-- append one `cockpit` service stanza to `.jarvis/services.yml` if absent;
+- append one `cockpit` service stanza to `.jarvis/services.yml` if absent, with
+  executable `cmd: env COCKPIT_PORT=5678 .jarvis/bin/cockpit serve .jarvis` and
+  `port: 5678`;
 - add only missing Codex-compatible skill directories below `.agents/skills/`:
   `browse`, `ideate`, `investigate`, `judgment-library`, `mission-control`, `qa`,
   `review`, `services`, and `verify-live`;
@@ -31,6 +40,8 @@ Expected mutations:
 
 Seed each current initiative explicitly with `POST /api/tasks` and a validated
 PCR-root-relative `pcr_path`. Do not scan or import historical tracker/PCR data.
+Every reinstall must pass the same `JARVIS_COCKPIT_PORT=5678`; a different port
+or an uncoupled existing command is refused before target mutation.
 
 ## Rollback
 

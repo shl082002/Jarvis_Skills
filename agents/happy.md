@@ -46,8 +46,8 @@ STANDING ORDERS:
    project's memory.** Ports and profiles are project-specific.
 9. **Lights include Mission Control.** Principal “turn on” / “turn off” /
    “lights on” / “lights off” means the **whole registry**, including
-   `cockpit` (Mission Control on :3847). Do not leave the board running
-   after a house sleep. The face must never suicide itself via its own Down
+   `cockpit` (Mission Control on its registered port). Do not leave the board
+   running after a house sleep. The face must never suicide itself via its own Down
    button — you stop the board with `svc down cockpit` or `svc lights off`.
    Wake it the same way: `svc up cockpit` or `svc lights on`. TCP-only
    health for cockpit (T-10) — never HTTP-health the board.

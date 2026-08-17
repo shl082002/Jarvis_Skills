@@ -12,7 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 PORT = int(os.environ.get("TELEGRAM_HEALTH_PORT", "3848"))
-MC = os.environ.get("MISSION_CONTROL_URL", "http://127.0.0.1:3847")
+BOARD_PORT = os.environ.get("COCKPIT_PORT") or os.environ.get("HEIMDALL_PORT") or "3847"
+MC = os.environ.get("MISSION_CONTROL_URL", f"http://127.0.0.1:{BOARD_PORT}")
 POLL_SECONDS = 50
 POLL_HTTP_TIMEOUT = 70
 SEND_HTTP_TIMEOUT = 12

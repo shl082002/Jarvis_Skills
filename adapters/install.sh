@@ -13,11 +13,56 @@ set -euo pipefail
 HARNESS="${1:-}"
 TARGET="$(cd "${2:-.}" && pwd)"
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
+COCKPIT_PORT_RAW="${JARVIS_COCKPIT_PORT:-3847}"
 
 if [[ ! "$HARNESS" =~ ^(claude|cursor|codex|generic)$ ]]; then
   echo "Usage: install.sh <claude|cursor|codex|generic> [target-project-dir]" >&2
   exit 1
 fi
+
+validate_cockpit_port() {
+  if [[ ! "$COCKPIT_PORT_RAW" =~ ^[0-9]+$ ]]; then
+    echo "refusing install: JARVIS_COCKPIT_PORT must be a decimal integer from 1 to 65535" >&2
+    exit 1
+  fi
+  if ! awk -v port="$COCKPIT_PORT_RAW" 'BEGIN { exit !(port >= 1 && port <= 65535) }'; then
+    echo "refusing install: JARVIS_COCKPIT_PORT must be from 1 to 65535" >&2
+    exit 1
+  fi
+  COCKPIT_PORT="$(awk -v port="$COCKPIT_PORT_RAW" 'BEGIN { printf "%d", port }')"
+}
+
+validate_existing_cockpit_service() {
+  local registry="$TARGET/.jarvis/services.yml"
+  [[ -f "$registry" ]] || return 0
+  local count port command expected
+  count="$(awk '/^cockpit:[[:space:]]*$/ { count++ } END { print count + 0 }' "$registry")"
+  [[ "$count" -gt 0 ]] || return 0
+  if [[ "$count" -ne 1 ]]; then
+    echo "refusing install: services.yml must contain at most one cockpit service" >&2
+    exit 1
+  fi
+  port="$(awk '
+    /^cockpit:[[:space:]]*$/ { in_service=1; next }
+    /^[A-Za-z0-9_-]+:[[:space:]]*$/ { in_service=0 }
+    in_service && /^[[:space:]]+port:/ { sub(/^[[:space:]]+port:[[:space:]]*/, ""); print; exit }
+  ' "$registry")"
+  command="$(awk '
+    /^cockpit:[[:space:]]*$/ { in_service=1; next }
+    /^[A-Za-z0-9_-]+:[[:space:]]*$/ { in_service=0 }
+    in_service && /^[[:space:]]+cmd:/ { sub(/^[[:space:]]+cmd:[[:space:]]*/, ""); print; exit }
+  ' "$registry")"
+  expected="env COCKPIT_PORT=$COCKPIT_PORT .jarvis/bin/cockpit serve .jarvis"
+  if [[ "$port" != "$COCKPIT_PORT" || "$command" != "$expected" ]]; then
+    echo "refusing install: existing cockpit service does not match requested port $COCKPIT_PORT" >&2
+    exit 1
+  fi
+}
+
+# Validate the requested port and any existing registry contract before the
+# installer creates, refreshes, or stages a single target file.
+validate_cockpit_port
+validate_existing_cockpit_service
 
 validate_existing_codex_control_plane() {
   [[ "$HARNESS" == "codex" ]] || return 0
@@ -87,7 +132,7 @@ stub "$TARGET/.jarvis/services.yml" "# services.yml — HAPPY's service registry
 ensure_cockpit_service() {
   local registry="$TARGET/.jarvis/services.yml"
   if awk '/^cockpit:[[:space:]]*$/ { found=1 } END { exit(found ? 0 : 1) }' "$registry"; then
-    echo "  = services.yml: cockpit already registered — left untouched"
+    echo "  = services.yml: cockpit already registered on :$COCKPIT_PORT — left untouched"
     return
   fi
   # Append only. Existing entries, order, scalars, and comments remain byte-for-byte.
@@ -95,12 +140,12 @@ ensure_cockpit_service() {
     '# Jarvis Mission Control (TCP health only; never self-probe over HTTP).' \
     'cockpit:' \
     '  dir: .' \
-    '  cmd: .jarvis/bin/cockpit serve .jarvis' \
-    '  port: 3847' \
+    "  cmd: env COCKPIT_PORT=$COCKPIT_PORT .jarvis/bin/cockpit serve .jarvis" \
+    "  port: $COCKPIT_PORT" \
     '  wait: 90' \
     '  notes: loopback-only Mission Control; stop through HAPPY or svc, never its own UI' \
     >> "$registry"
-  echo "  + services.yml: cockpit appended without rewriting existing entries"
+  echo "  + services.yml: cockpit :$COCKPIT_PORT appended without rewriting existing entries"
 }
 
 ensure_cockpit_service
@@ -198,23 +243,43 @@ fi
 
 # ---- Portable kit stage (all harnesses) -------------------------------------
 # File-first copy so Claude, Cursor, and a raw agent share one tree.
+copy_filtered_tree() {
+  local source="$1" destination="$2"
+  mkdir -p "$destination"
+  (
+    cd "$source"
+    find . \
+      \( \( \
+        -name .venv -o -name venv -o -name node_modules -o -name __pycache__ -o \
+        -name .pytest_cache -o -name .mypy_cache -o -name .ruff_cache -o \
+        -name .cache -o -name .tox -o -name .nox -o -name .vite -o \
+        -name .parcel-cache -o -name .turbo \
+      \) -prune \) -o \
+      \( \( -name '*.pyc' -o -name '*.pyo' \) -prune \) -o \
+      -print0 | tar --null --no-recursion -T - -cf -
+  ) | (
+    cd "$destination"
+    tar -xf -
+  )
+}
+
 stage_portable_kit() {
   mkdir -p "$TARGET/.jarvis/kit"
-  rm -rf "$TARGET/.jarvis/kit/agents" "$TARGET/.jarvis/kit/commands" "$TARGET/.jarvis/kit/skills"
-  cp -R "$KIT/agents" "$KIT/commands" "$KIT/skills" "$TARGET/.jarvis/kit/"
+  for root in agents commands skills; do
+    rm -rf "$TARGET/.jarvis/kit/$root"
+    copy_filtered_tree "$KIT/$root" "$TARGET/.jarvis/kit/$root"
+  done
   if [[ -d "$KIT/assets" ]]; then
     rm -rf "$TARGET/.jarvis/kit/assets"
-    mkdir -p "$TARGET/.jarvis/kit/assets"
-    cp -R "$KIT/assets/." "$TARGET/.jarvis/kit/assets/"
+    copy_filtered_tree "$KIT/assets" "$TARGET/.jarvis/kit/assets"
   fi
   if [[ -d "$KIT/sidecars" ]]; then
     rm -rf "$TARGET/.jarvis/kit/sidecars"
-    cp -R "$KIT/sidecars" "$TARGET/.jarvis/kit/"
+    copy_filtered_tree "$KIT/sidecars" "$TARGET/.jarvis/kit/sidecars"
   fi
   if [[ -d "$KIT/bin" ]]; then
     rm -rf "$TARGET/.jarvis/kit/bin"
-    mkdir -p "$TARGET/.jarvis/kit/bin"
-    cp -R "$KIT/bin/." "$TARGET/.jarvis/kit/bin/"
+    copy_filtered_tree "$KIT/bin" "$TARGET/.jarvis/kit/bin"
     chmod +x "$TARGET/.jarvis/kit/bin/"* 2>/dev/null || true
   fi
   echo "  + .jarvis/kit/{agents,commands,skills,assets,sidecars,bin} staged (portable)"
@@ -408,7 +473,7 @@ case "$HARNESS" in
         kept=$((kept + 1))
         continue
       fi
-      cp -R "$d" "$TARGET/.agents/skills/$name"
+      copy_filtered_tree "$d" "$TARGET/.agents/skills/$name"
       added=$((added + 1))
     done
     echo "  + Codex-compatible skills: $added added, $kept existing left untouched"

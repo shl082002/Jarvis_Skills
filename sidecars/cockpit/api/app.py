@@ -34,13 +34,14 @@ from tracker_sync import export_tracker, import_tracker_if_empty
 
 WORKROOM = Path(os.environ.get("JARVIS_WORKROOM", "")).expanduser()
 WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
+BOARD_PORT = os.environ.get("COCKPIT_PORT") or os.environ.get("HEIMDALL_PORT") or "3847"
 
 app = FastAPI(title="Jarvis Mission Control", docs_url=None, redoc_url=None)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://127.0.0.1:3847",
-        "http://localhost:3847",
+        f"http://127.0.0.1:{BOARD_PORT}",
+        f"http://localhost:{BOARD_PORT}",
         "http://127.0.0.1:5173",
     ],
     allow_methods=["GET", "POST"],

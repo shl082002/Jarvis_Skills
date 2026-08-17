@@ -34,9 +34,9 @@ STALE when handover is older than one working day **and** NOW is non-empty
 
 ## Board
 
-`bin/heimdall serve` / `bin/cockpit open` → `http://127.0.0.1:3847/`
-(React cockpit when present). Do not invent agents to fill the Live panel.
-A check-in is `POST /api/live/beat` or a file in `live/<id>.json`.
+`bin/heimdall serve` / `bin/cockpit open` → the loopback `cockpit` port in
+`.jarvis/services.yml` (portable default: `3847`). Do not invent agents to fill
+the Live panel. A check-in is `POST /api/live/beat` or a file in `live/<id>.json`.
 Older than 90s → unknown.
 
 Cockpit face: **Watching** = open browser sockets (you), not workers.

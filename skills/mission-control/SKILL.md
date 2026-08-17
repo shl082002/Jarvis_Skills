@@ -11,7 +11,8 @@ They are not the same lever.
 ## Lights
 
 Principal “turn on” / “turn off” / “lights on” / “lights off” means the
-**whole registry**, including **Mission Control** (`cockpit`, typically :3847).
+**whole registry**, including **Mission Control** (`cockpit`, on its registered
+port).
 
 | Ask | Muscle |
 |-----|--------|

@@ -7,8 +7,13 @@ surfaces; it never replaces them.
 ## Install
 
 ```bash
-/path/to/Jarvis_Skills/adapters/install.sh codex /path/to/project
+JARVIS_COCKPIT_PORT=5678 \
+  /path/to/Jarvis_Skills/adapters/install.sh codex /path/to/project
 ```
+
+The example is AI_Con's port. Other projects may choose another; omission uses
+the portable `3847` default. The value must be a decimal integer from 1 to
+65535.
 
 The installer:
 
@@ -18,12 +23,17 @@ The installer:
   untouched;
 - writes `.jarvis/control-plane.json`, naming `PCR_DOCS` as durable authority;
 - freezes any existing `.jarvis/TRACKER.md` as a legacy read-only archive;
-- appends one TCP-only `cockpit` entry to the existing service registry without
-  parsing or rewriting existing entries or comments.
+- appends one TCP-only `cockpit` entry without rewriting existing registry
+  entries or comments;
+- excludes machine-local dependency and cache trees while preserving tracked
+  runtime assets such as `sidecars/cockpit/web/dist`.
 
 The installer refuses an existing control-plane policy that would permit
 tracker writes. This turns a policy mismatch into a visible failure instead of
 silently making the archive writable.
+An existing cockpit stanza must have both the requested executable
+`env COCKPIT_PORT=<project-port>` command and matching `port`; mismatches fail
+before the installer writes any target file.
 
 Legacy tracker/handover/boot/day-close skills remain available inside the
 portable `.jarvis/kit` stage but are not projected into Codex discovery. This
