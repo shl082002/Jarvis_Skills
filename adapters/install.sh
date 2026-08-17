@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Jarvis Skills installer — wires the kit into a target project.
-# Usage: install.sh <claude|cursor|generic> [target-project-dir]
+# Usage: install.sh <claude|cursor|codex|generic> [target-project-dir]
 # Run from anywhere; target defaults to the current directory.
 #
 # PORTABILITY: every harness gets the same workroom + .jarvis/kit/ (agents,
@@ -14,10 +14,47 @@ HARNESS="${1:-}"
 TARGET="$(cd "${2:-.}" && pwd)"
 KIT="$(cd "$(dirname "$0")/.." && pwd)"
 
-if [[ ! "$HARNESS" =~ ^(claude|cursor|generic)$ ]]; then
-  echo "Usage: install.sh <claude|cursor|generic> [target-project-dir]" >&2
+if [[ ! "$HARNESS" =~ ^(claude|cursor|codex|generic)$ ]]; then
+  echo "Usage: install.sh <claude|cursor|codex|generic> [target-project-dir]" >&2
   exit 1
 fi
+
+validate_existing_codex_control_plane() {
+  [[ "$HARNESS" == "codex" ]] || return 0
+  command -v python3 >/dev/null 2>&1 || {
+    echo "Codex install requires python3 to establish the tracker safety policy" >&2
+    exit 1
+  }
+  [[ -d "$TARGET/PCR_DOCS" ]] || {
+    echo "refusing Codex/PCR install: PCR_DOCS directory is missing" >&2
+    exit 1
+  }
+  local config="$TARGET/.jarvis/control-plane.json"
+  [[ -f "$config" ]] || return 0
+  python3 - "$config" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+with open(path, encoding="utf-8") as handle:
+    current = json.load(handle)
+tracker = current.get("tracker") if isinstance(current, dict) else None
+if (
+    not isinstance(current, dict)
+    or current.get("mode") != "codex-pcr"
+    or current.get("durable_authority") != "PCR_DOCS"
+    or not isinstance(tracker, dict)
+    or tracker.get("mode") != "legacy-read-only"
+):
+    raise SystemExit(
+        "refusing Codex install: existing control-plane.json does not freeze "
+        "TRACKER.md or name PCR_DOCS as durable authority"
+    )
+PY
+}
+
+# Refuse an incompatible Codex policy before the installer writes anything.
+validate_existing_codex_control_plane
 
 echo "Installing Jarvis Skills ($HARNESS) into: $TARGET"
 
@@ -47,18 +84,41 @@ stub "$TARGET/.jarvis/services.yml" "# services.yml — HAPPY's service registry
 #   health: http://localhost:8000/health
 #   notes: contested ports, env requirements, sharp edges"
 
+ensure_cockpit_service() {
+  local registry="$TARGET/.jarvis/services.yml"
+  if awk '/^cockpit:[[:space:]]*$/ { found=1 } END { exit(found ? 0 : 1) }' "$registry"; then
+    echo "  = services.yml: cockpit already registered — left untouched"
+    return
+  fi
+  # Append only. Existing entries, order, scalars, and comments remain byte-for-byte.
+  printf '%s\n' '' \
+    '# Jarvis Mission Control (TCP health only; never self-probe over HTTP).' \
+    'cockpit:' \
+    '  dir: .' \
+    '  cmd: .jarvis/bin/cockpit serve .jarvis' \
+    '  port: 3847' \
+    '  wait: 90' \
+    '  notes: loopback-only Mission Control; stop through HAPPY or svc, never its own UI' \
+    >> "$registry"
+  echo "  + services.yml: cockpit appended without rewriting existing entries"
+}
+
+ensure_cockpit_service
+
 stub "$TARGET/.jarvis/MEMORY.md" "# MEMORY — index (one line per memory; content lives in memory/)
 <!-- - [Title](memory/file.md) — hook for when to open it -->"
 
 stub "$TARGET/.jarvis/LEDGER.md" "# GIT LEDGER — every working branch, per repo (newest first)
 <!-- Never rely on recall for branch names. Format: skills/git-ledger/SKILL.md -->"
 
-stub "$TARGET/.jarvis/TRACKER.md" "# TRACKER — the one list · updated: never · next free ID: T-1
+if [[ "$HARNESS" != "codex" ]]; then
+  stub "$TARGET/.jarvis/TRACKER.md" "# TRACKER — the one list · updated: never · next free ID: T-1
 ## NOW — being worked
 ## AWAITING — blocked on the principal or external
 ## NEXT — open, queued
 ## PARKED — deliberately deferred (each with a revisit condition)
 ## DONE — recent (pruned at day-close)"
+fi
 
 # Broadcast to every running session on every prompt (hooks/policy-notice.sh).
 # Keep it SHORT — it is injected many times a day. Empty or absent = silence.
@@ -74,7 +134,8 @@ stub "$TARGET/.jarvis/POLICY.md" "# PERMISSION POLICY — live. Edit freely; eve
 # control_plane: sqlite
 # verify: on_command"
 
-stub "$TARGET/.jarvis/HANDOVER.md" "# HANDOVER — last updated: NEVER (fresh install)
+if [[ "$HARNESS" != "codex" ]]; then
+  stub "$TARGET/.jarvis/HANDOVER.md" "# HANDOVER — last updated: NEVER (fresh install)
 ## 1. Mission
 (not yet set — first session should establish it with the principal)
 ## 2. State of the world
@@ -84,6 +145,56 @@ Run the boot ritual; brief the principal; ask what we're building.
 ## 5. Landmines
 ## 6. Where everything is
 MEMORY.md · LEDGER.md · chronicle/ · reports/ — all under .jarvis/"
+fi
+
+ensure_codex_control_plane() {
+  local config="$TARGET/.jarvis/control-plane.json"
+  python3 - "$config" <<'PY'
+import json
+import os
+import sys
+
+path = sys.argv[1]
+expected = {
+    "version": 1,
+    "mode": "codex-pcr",
+    "durable_authority": "PCR_DOCS",
+    "tracker": {"mode": "legacy-read-only"},
+    "pcr_root": "../PCR_DOCS",
+}
+if os.path.exists(path):
+    with open(path, encoding="utf-8") as handle:
+        current = json.load(handle)
+    tracker = current.get("tracker") if isinstance(current, dict) else None
+    if (
+        not isinstance(current, dict)
+        or current.get("mode") != "codex-pcr"
+        or current.get("durable_authority") != "PCR_DOCS"
+        or not isinstance(tracker, dict)
+        or tracker.get("mode") != "legacy-read-only"
+    ):
+        raise SystemExit(
+            "refusing Codex install: existing control-plane.json does not freeze "
+            "TRACKER.md or name PCR_DOCS as durable authority"
+        )
+    print("  = control-plane.json: Codex/PCR safety policy already present")
+else:
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as handle:
+        json.dump(expected, handle, indent=2)
+        handle.write("\n")
+    os.replace(tmp, path)
+    print("  + control-plane.json: PCR authority; legacy tracker read-only")
+PY
+}
+
+if [[ "$HARNESS" == "codex" ]]; then
+  command -v python3 >/dev/null 2>&1 || {
+    echo "Codex install requires python3 to establish the tracker safety policy" >&2
+    exit 1
+  }
+  ensure_codex_control_plane
+fi
 
 # ---- Portable kit stage (all harnesses) -------------------------------------
 # File-first copy so Claude, Cursor, and a raw agent share one tree.
@@ -285,9 +396,33 @@ case "$HARNESS" in
     fi
     echo "  + .jarvis/kit already staged for hats/commands (same as Claude/generic)"
     ;;
+  codex)
+    mkdir -p "$TARGET/.agents/skills"
+    added=0
+    kept=0
+    # Only project the skills that do not establish a competing continuity
+    # system. The full kit remains staged for reference under .jarvis/kit.
+    for name in browse ideate investigate judgment-library mission-control qa review services verify-live; do
+      d="$KIT/skills/$name"
+      if [[ -e "$TARGET/.agents/skills/$name" ]]; then
+        kept=$((kept + 1))
+        continue
+      fi
+      cp -R "$d" "$TARGET/.agents/skills/$name"
+      added=$((added + 1))
+    done
+    echo "  + Codex-compatible skills: $added added, $kept existing left untouched"
+    echo "  = tracker/handover/boot/day-close continuity skills remain staged only"
+    echo "  = .codex agents/config and existing PCR council skills left untouched"
+    echo "  = TRACKER.md is a legacy archive; Mission Control Tasks link to PCR_DOCS"
+    ;;
   generic)
     echo "  + generic: .jarvis/kit is the only projection — load JARVIS.md (see adapters/generic.md)"
     ;;
 esac
 
-echo "Done. First session: run the boot ritual (commands/boot.md)."
+if [[ "$HARNESS" == "codex" ]]; then
+  echo "Done. Codex/PCR compatibility active; seed current initiatives explicitly through Mission Control."
+else
+  echo "Done. First session: run the boot ritual (commands/boot.md)."
+fi

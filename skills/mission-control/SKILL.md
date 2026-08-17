@@ -50,6 +50,13 @@ on Deploy.
 
 Discuss/plan mode still **blocks FRIDAY** until build.
 
+## Codex/PCR compatibility
+
+When `.jarvis/control-plane.json` selects `codex-pcr`, Mission Control Tasks are
+the live queue and `PCR_DOCS` is the durable authority. `TRACKER.md` is legacy
+read-only: no import, export, restart, or Task write may change it. Seed current
+initiatives explicitly with a validated `pcr_path`; never bulk-import history.
+
 ## After lights on
 
 Confirm with `svc status` (observed, not assumed). Offer the loopback URL.

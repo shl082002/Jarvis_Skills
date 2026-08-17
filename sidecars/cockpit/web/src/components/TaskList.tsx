@@ -32,6 +32,9 @@ export function TaskRow({
         {task.lane} · {task.owner}
         {task.next_action ? ` · ${task.next_action}` : ""}
       </p>
+      {task.pcr_path ? (
+        <p className={`mt-[0.3vh] text-[0.6rem] ${INK.mute}`}>PCR · {task.pcr_path}</p>
+      ) : null}
       {err ? <p className={`mt-[0.4vh] text-[0.65rem] ${INK.wait}`}>{err}</p> : null}
       {canDeploy ? (
       <div className="mt-[0.8vh] flex flex-wrap items-center gap-[0.6vw]">

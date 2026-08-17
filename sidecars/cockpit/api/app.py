@@ -12,9 +12,11 @@ from pydantic import BaseModel, Field
 from watchfiles import Change, awatch
 
 from beat import write_beat
+from compat import compatibility_summary, normalize_pcr_link, tracker_is_legacy_read_only
 from dispatch import deploy_run, explain_run, read_dispatch, stop_run, write_principal_reply
 from gauntlet_flag import read_gauntlet, set_gauntlet
 from morning_open import read_morning, set_morning
+from mode import write_mode
 from project import project
 from room import room
 from services import control, list_services
@@ -74,6 +76,16 @@ def compose() -> dict:
         room_state["fleet"] = ["dum-e", "u", "jocasta", "friday", "edith", "pepper", "happy"]
         room_state["gauntlet"] = read_gauntlet(wr)
         room_state["morning_open"] = read_morning(wr)
+        room_state["compatibility"] = compatibility_summary(wr)
+        if tracker_is_legacy_read_only(wr):
+            active = next((t for t in tasks if t.get("lane") == "now"), None)
+            room_state["mission"] = active.get("title", "") if active else ""
+            room_state["next_task"] = active.get("next_action", "") if active else ""
+            room_state["lanes"] = {
+                "now": [t["title"] for t in tasks if t.get("lane") == "now"],
+                "awaiting": [t["title"] for t in tasks if t.get("lane") == "awaiting"],
+                "awaiting_count": sum(1 for t in tasks if t.get("lane") == "awaiting"),
+            }
     else:
         room_state["tasks"] = []
         room_state["runs"] = []
@@ -85,6 +97,7 @@ def compose() -> dict:
         room_state["fleet"] = []
         room_state["gauntlet"] = {"on": False, "reason": ""}
         room_state["morning_open"] = {"on": False, "hour": 6, "minute": 0}
+        room_state["compatibility"] = {"mode": "unavailable"}
     room_state["watching"] = room.watching
     return room_state
 
@@ -200,6 +213,7 @@ class TaskIn(BaseModel):
     status: str = "queued"
     owner: str = "assistant"
     next_action: str = ""
+    pcr_path: str = ""
 
 
 class TaskPatch(BaseModel):
@@ -208,6 +222,7 @@ class TaskPatch(BaseModel):
     status: Optional[str] = None
     owner: Optional[str] = None
     next_action: Optional[str] = None
+    pcr_path: Optional[str] = None
 
 
 @app.get("/api/tasks")
@@ -229,6 +244,7 @@ def task_create(body: TaskIn) -> dict:
             status=body.status,
             owner=body.owner,
             next_action=body.next_action,
+            pcr_path=normalize_pcr_link(wr, body.pcr_path),
         )
         export_tracker(wr)
     except ValueError as exc:
@@ -248,6 +264,7 @@ def task_patch(task_id: str, body: TaskPatch) -> dict:
             status=body.status or None,
             owner=body.owner or None,
             next_action=body.next_action or None,
+            pcr_path=normalize_pcr_link(wr, body.pcr_path) if body.pcr_path is not None else None,
         )
         export_tracker(wr)
     except ValueError as exc:

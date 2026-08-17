@@ -3,8 +3,12 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+import json
+import sqlite3
+from hashlib import sha256
 from pathlib import Path
 
+from compat import normalize_pcr_link, tracker_is_legacy_read_only
 from dispatch import deploy_run, explain_run, stop_run, write_principal_reply
 from morning_open import read_morning
 from store import create_task, derive_occasion, list_tasks, update_task, upsert_run
@@ -60,6 +64,69 @@ class StoreTests(unittest.TestCase):
         text = (self.wr / "TRACKER.md").read_text(encoding="utf-8")
         self.assertIn("**T-2**", text)
         self.assertIn("Seeded item", text)
+
+    def test_codex_mode_freezes_legacy_tracker_and_links_pcr(self) -> None:
+        tracker = "# legacy tracker\n" + "historical evidence\n" * 644
+        tracker_path = self.wr / "TRACKER.md"
+        tracker_path.write_text(tracker, encoding="utf-8")
+        before = sha256(tracker_path.read_bytes()).hexdigest()
+        (self.wr / "control-plane.json").write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "mode": "codex-pcr",
+                    "durable_authority": "PCR_DOCS",
+                    "tracker": {"mode": "legacy-read-only"},
+                    "pcr_root": "PCR_DOCS",
+                }
+            ),
+            encoding="utf-8",
+        )
+        initiative = self.wr / "PCR_DOCS" / "2026-08-17_pcr_docs" / "current"
+        initiative.mkdir(parents=True)
+        (initiative / "PLANNING.md").write_text("# Current\n", encoding="utf-8")
+
+        self.assertTrue(tracker_is_legacy_read_only(self.wr))
+        self.assertEqual(import_tracker_if_empty(self.wr), 0)
+        link = normalize_pcr_link(self.wr, "2026-08-17_pcr_docs/current")
+        task = create_task(self.wr, title="Current", pcr_path=link)
+        self.assertEqual(task["pcr_path"], "2026-08-17_pcr_docs/current")
+        self.assertFalse(export_tracker(self.wr))
+        self.assertEqual(sha256(tracker_path.read_bytes()).hexdigest(), before)
+
+        update_task(self.wr, task["id"], next_action="continue")
+        self.assertFalse(export_tracker(self.wr))
+        self.assertEqual(sha256(tracker_path.read_bytes()).hexdigest(), before)
+        with self.assertRaises(ValueError):
+            normalize_pcr_link(self.wr, "../../outside")
+        with self.assertRaises(ValueError):
+            normalize_pcr_link(self.wr, "2026-08-17_pcr_docs/current/missing")
+
+    def test_invalid_present_policy_fails_tracker_closed(self) -> None:
+        (self.wr / "control-plane.json").write_text("not json", encoding="utf-8")
+        tracker_path = self.wr / "TRACKER.md"
+        tracker_path.write_text("legacy\n", encoding="utf-8")
+        self.assertTrue(tracker_is_legacy_read_only(self.wr))
+        create_task(self.wr, title="Safe")
+        self.assertFalse(export_tracker(self.wr))
+        self.assertEqual(tracker_path.read_text(encoding="utf-8"), "legacy\n")
+
+    def test_existing_control_db_gains_pcr_column(self) -> None:
+        db = self.wr / "control.db"
+        conn = sqlite3.connect(db)
+        conn.execute(
+            """CREATE TABLE tasks (
+                id TEXT PRIMARY KEY, title TEXT NOT NULL, lane TEXT NOT NULL,
+                status TEXT NOT NULL, owner TEXT NOT NULL DEFAULT 'assistant',
+                next_action TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )"""
+        )
+        conn.commit()
+        conn.close()
+        created = create_task(self.wr, title="Migrated")
+        self.assertIn("pcr_path", created)
+        self.assertEqual(created["pcr_path"], "")
 
     def test_deploy_stop_explain(self) -> None:
         (self.wr / "MODE.md").write_text("mode: build\n", encoding="utf-8")

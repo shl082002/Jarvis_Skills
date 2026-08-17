@@ -2,8 +2,10 @@
 
 Portable kit face. FastAPI projects the target `.jarvis/` workroom.
 Doctrine stays Markdown. **Task / AgentRun / Event / Approval** live in
-`.jarvis/control.db` (SQLite, created on first serve). TRACKER.md is generated
-from Tasks. React draws Mission Control (Command / Signal / Atelier by occasion).
+`.jarvis/control.db` (SQLite, created on first serve). In portable mode,
+TRACKER.md is generated from Tasks. In Codex/PCR mode, TRACKER.md is a guarded
+legacy read-only archive and Tasks carry validated links to authoritative PCR
+initiatives. React draws Mission Control (Command / Signal / Atelier by occasion).
 
 ```bash
 <path-to-kit>/bin/cockpit open

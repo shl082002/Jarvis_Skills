@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   status TEXT NOT NULL,
   owner TEXT NOT NULL DEFAULT 'assistant',
   next_action TEXT NOT NULL DEFAULT '',
+  pcr_path TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -83,6 +84,9 @@ def connect(workroom: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(tasks)")}
+    if "pcr_path" not in columns:
+        conn.execute("ALTER TABLE tasks ADD COLUMN pcr_path TEXT NOT NULL DEFAULT ''")
     conn.commit()
     return conn
 
@@ -142,6 +146,7 @@ def create_task(
     status: str = "queued",
     owner: str = "assistant",
     next_action: str = "",
+    pcr_path: str = "",
     task_id: str | None = None,
 ) -> dict:
     title = title.strip()
@@ -167,9 +172,9 @@ def create_task(
             )
         ts = now_iso()
         conn.execute(
-            """INSERT INTO tasks(id, title, lane, status, owner, next_action, created_at, updated_at)
-               VALUES (?,?,?,?,?,?,?,?)""",
-            (task_id, title[:240], lane, status, owner[:80], next_action[:240], ts, ts),
+            """INSERT INTO tasks(id, title, lane, status, owner, next_action, pcr_path, created_at, updated_at)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            (task_id, title[:240], lane, status, owner[:80], next_action[:240], pcr_path[:500], ts, ts),
         )
         emit(conn, "TASK_UPSERT", {"id": task_id, "title": title, "lane": lane, "status": status}, task_id)
         conn.commit()
@@ -180,7 +185,7 @@ def create_task(
 
 
 def update_task(workroom: Path, task_id: str, **fields: str) -> dict:
-    allowed = {"title", "lane", "status", "owner", "next_action"}
+    allowed = {"title", "lane", "status", "owner", "next_action", "pcr_path"}
     patch = {k: v for k, v in fields.items() if k in allowed and v is not None}
     if "lane" in patch and patch["lane"] not in LANES:
         raise ValueError(f"lane must be one of {LANES}")

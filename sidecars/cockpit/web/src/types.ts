@@ -21,6 +21,7 @@ export type ControlTask = {
   status: string;
   owner: string;
   next_action: string;
+  pcr_path: string;
   created_at: string;
   updated_at: string;
 };
@@ -79,5 +80,11 @@ export type CockpitState = {
     note?: string;
     backend?: string;
     last_error?: string;
+  };
+  compatibility?: {
+    mode: string;
+    durable_authority?: string;
+    tracker_mode?: string;
+    pcr_root?: string;
   };
 };

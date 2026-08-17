@@ -103,8 +103,9 @@ project root — as its writable workroom:
 └── reports/             full agent reports (the chat stays clean)
 ```
 
-`install.sh <claude|cursor|generic>` always fills `.jarvis/kit/`. Claude and Cursor
-add harness projections on top; they are not a second constitution.
+`install.sh <claude|cursor|codex|generic>` always fills `.jarvis/kit/`. Claude,
+Cursor, and Codex add harness projections on top; they are not a second
+constitution.
 
 Everything else in the target project is **read-only until the principal says build**.
 
@@ -112,7 +113,7 @@ Everything else in the target project is **read-only until the principal says bu
 
 ```bash
 # from the target project root:
-/path/to/Jarvis_Skills/adapters/install.sh claude   # or: cursor | generic
+/path/to/Jarvis_Skills/adapters/install.sh claude   # or: cursor | codex | generic
 ```
 
 Or by hand: read `adapters/<your-harness>.md`. The generic recipe is always valid:

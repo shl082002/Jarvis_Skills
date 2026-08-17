@@ -1,10 +1,17 @@
-"""Import TRACKER.md once; export after every Task write. Store is write authority."""
+"""Legacy TRACKER.md bridge.
+
+Portable mode retains the original import/export behaviour. Codex/PCR mode
+marks the tracker legacy read-only and both public functions become no-ops.
+The guard lives here, not only in the API caller, so restart jobs and direct
+imports cannot bypass it.
+"""
 from __future__ import annotations
 
 import re
 from datetime import date
 from pathlib import Path
 
+from compat import tracker_is_legacy_read_only
 from store import LANES, connect, create_task, list_tasks, _next_task_n
 
 ITEM_RE = re.compile(
@@ -30,6 +37,8 @@ def _section(md: str, heading_prefix: str) -> str:
 
 def import_tracker_if_empty(workroom: Path) -> int:
     """Seed SQLite from TRACKER.md when the task table is empty. Returns imported count."""
+    if tracker_is_legacy_read_only(workroom):
+        return 0
     conn = connect(workroom)
     try:
         n = conn.execute("SELECT COUNT(*) AS c FROM tasks").fetchone()["c"]
@@ -87,7 +96,10 @@ def import_tracker_if_empty(workroom: Path) -> int:
     return imported
 
 
-def export_tracker(workroom: Path) -> None:
+def export_tracker(workroom: Path) -> bool:
+    """Export Tasks to TRACKER.md unless policy freezes the legacy archive."""
+    if tracker_is_legacy_read_only(workroom):
+        return False
     tasks = list_tasks(workroom)
     conn = connect(workroom)
     try:
@@ -123,3 +135,4 @@ def export_tracker(workroom: Path) -> None:
         f"## DONE — recent (pruned at day-close)\n{bullets('done')}"
     )
     (workroom / "TRACKER.md").write_text(md, encoding="utf-8")
+    return True
