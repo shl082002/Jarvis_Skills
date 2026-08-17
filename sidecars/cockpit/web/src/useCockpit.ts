@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { CockpitState } from "./types";
+import { CockpitSocketTransport } from "./socketTransport";
 
 function wsUrl(): string {
   const proto = window.location.protocol === "https:" ? "wss" : "ws";
@@ -22,22 +23,19 @@ export function useCockpit(): CockpitState | null {
         .catch(() => undefined);
     };
     pull();
-    const socket = new WebSocket(wsUrl());
-    socket.onmessage = (event) => {
-      try {
-        const next = JSON.parse(event.data) as CockpitState;
-        if (!cancelled) {
-          setState(next);
-        }
-      } catch {
-        /* ignore bad frames */
-      }
-    };
+    const transport = new CockpitSocketTransport<CockpitState>({
+      url: wsUrl(),
+      makeSocket: (url) => new WebSocket(url),
+      pull,
+      accept: (next) => {
+        if (!cancelled) setState(next);
+      },
+    }).start();
     window.addEventListener("jarvis-refresh", pull);
     const poll = window.setInterval(pull, 4000);
     return () => {
       cancelled = true;
-      socket.close();
+      transport.dispose();
       window.removeEventListener("jarvis-refresh", pull);
       window.clearInterval(poll);
     };

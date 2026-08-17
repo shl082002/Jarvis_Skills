@@ -1,0 +1,133 @@
+"""Codex collaboration lifecycle adapter and run transition tests."""
+from __future__ import annotations
+
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from codex_collab import record_codex_event
+from store import create_task, db_path, list_runs, upsert_run
+
+
+class CodexCollabTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.wr = Path(self.tmp.name)
+        self.task = create_task(self.wr, title="Repair cockpit", status="running")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def record(self, run_id: str, *, status: str = "running", agent_id: str = "friday") -> dict:
+        roles = {"friday": "builder", "dum-e": "scout"}
+        phases = {"friday": "build", "dum-e": "scout"}
+        return record_codex_event(
+            self.wr,
+            run_id=run_id,
+            agent_id=agent_id,
+            role=roles[agent_id],
+            mission="Observed collaboration lifecycle",
+            phase=phases[agent_id],
+            status=status,
+            task_id=self.task["id"],
+        )
+
+    def test_distinct_concurrent_runs_keep_stable_fleet_label(self) -> None:
+        first = self.record("collab:7ca0")
+        second = self.record("collab:8db1")
+        self.assertNotEqual(first["id"], second["id"])
+        self.assertEqual({run["agent_id"] for run in list_runs(self.wr)}, {"friday"})
+        self.assertEqual(len(list_runs(self.wr)), 2)
+
+    def test_dedicated_run_is_terminal_monotonic(self) -> None:
+        self.record("collab:terminal")
+        terminal = self.record("collab:terminal", status="done")
+        self.assertIsNotNone(terminal["ended_at"])
+        same = self.record("collab:terminal", status="done")
+        self.assertEqual(same["ended_at"], terminal["ended_at"])
+        with self.assertRaisesRegex(ValueError, "terminal run"):
+            self.record("collab:terminal", status="running")
+        with self.assertRaisesRegex(ValueError, "terminal run"):
+            self.record("collab:terminal", status="failed")
+
+    def test_manual_stable_id_starts_a_clean_cycle(self) -> None:
+        upsert_run(
+            self.wr,
+            run_id="friday",
+            agent_id="friday",
+            task_id=self.task["id"],
+            status="done",
+        )
+        with sqlite3.connect(db_path(self.wr)) as conn:
+            conn.execute(
+                "UPDATE agent_runs SET started_at=?, last_beat_at=?, ended_at=? WHERE id=?",
+                (
+                    "2000-01-01T00:00:00+00:00",
+                    "2000-01-02T00:00:00+00:00",
+                    "2000-01-02T00:00:00+00:00",
+                    "friday",
+                ),
+            )
+        restarted = upsert_run(
+            self.wr,
+            run_id="friday",
+            agent_id="friday",
+            mission="manual fallback cycle",
+            status="running",
+        )
+        self.assertIsNone(restarted["ended_at"])
+        self.assertIsNone(restarted["task_id"])
+        self.assertNotEqual(restarted["started_at"], "2000-01-01T00:00:00+00:00")
+        self.assertEqual(restarted["started_at"], restarted["last_beat_at"])
+
+    def test_stale_active_run_projects_unknown_but_terminal_remains_truthful(self) -> None:
+        self.record("collab:stale")
+        terminal = self.record("collab:done", status="done")
+        with sqlite3.connect(db_path(self.wr)) as conn:
+            conn.execute(
+                "UPDATE agent_runs SET last_beat_at=? WHERE id IN (?, ?)",
+                ("2000-01-01T00:00:00+00:00", "collab:stale", terminal["id"]),
+            )
+        runs = {run["id"]: run for run in list_runs(self.wr)}
+        self.assertEqual(runs["collab:stale"]["status"], "unknown")
+        self.assertEqual(runs["collab:done"]["status"], "done")
+
+    def test_invalid_fields_and_task_association_are_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "agent id"):
+            record_codex_event(
+                self.wr,
+                run_id="collab:bad-agent",
+                agent_id="random-worker",
+                role="builder",
+                mission="no",
+                phase="build",
+                status="running",
+            )
+        with self.assertRaisesRegex(ValueError, "role for friday"):
+            record_codex_event(
+                self.wr,
+                run_id="collab:bad-role",
+                agent_id="friday",
+                role="scout",
+                mission="no",
+                phase="build",
+                status="running",
+            )
+        with self.assertRaisesRegex(ValueError, "unknown task"):
+            record_codex_event(
+                self.wr,
+                run_id="collab:bad-task",
+                agent_id="friday",
+                role="builder",
+                mission="no",
+                phase="build",
+                status="running",
+                task_id="T-999",
+            )
+        with self.assertRaisesRegex(ValueError, "run id"):
+            self.record("contains spaces")
+
+
+if __name__ == "__main__":
+    unittest.main()

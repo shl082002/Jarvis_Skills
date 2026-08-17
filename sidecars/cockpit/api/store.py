@@ -18,7 +18,11 @@ TASK_STATUSES = (
     "parked",
 )
 RUN_STATUSES = ("queued", "running", "idle", "done", "failed", "waiting_for_user", "stopped")
+RUN_ACTIVE_STATUSES = frozenset({"queued", "running", "idle", "waiting_for_user"})
+RUN_TERMINAL_STATUSES = frozenset({"done", "failed", "stopped"})
+RUN_FRESH_SECONDS = 90
 TASK_ID_RE = re.compile(r"^T-\d+$")
+RUN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._:/-]{0,127}$")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -209,6 +213,24 @@ def update_task(workroom: Path, task_id: str, **fields: str) -> dict:
         conn.close()
 
 
+def _project_run(row: sqlite3.Row) -> dict:
+    item = dict(row)
+    if item.get("status") not in RUN_ACTIVE_STATUSES:
+        return item
+    try:
+        last_beat = datetime.fromisoformat(
+            str(item.get("last_beat_at") or "").replace("Z", "+00:00")
+        )
+        if last_beat.tzinfo is None:
+            last_beat = last_beat.replace(tzinfo=timezone.utc)
+        age = (datetime.now(timezone.utc) - last_beat).total_seconds()
+    except (TypeError, ValueError):
+        age = RUN_FRESH_SECONDS + 1
+    if age > RUN_FRESH_SECONDS:
+        item["status"] = "unknown"
+    return item
+
+
 def list_runs(workroom: Path, task_id: str | None = None) -> list[dict]:
     conn = connect(workroom)
     try:
@@ -221,7 +243,7 @@ def list_runs(workroom: Path, task_id: str | None = None) -> list[dict]:
             rows = conn.execute(
                 "SELECT * FROM agent_runs ORDER BY last_beat_at DESC"
             ).fetchall()
-        return [dict(r) for r in rows]
+        return [_project_run(r) for r in rows]
     finally:
         conn.close()
 
@@ -237,30 +259,47 @@ def upsert_run(
     phase: str = "build",
     status: str = "running",
     report_path: str = "",
+    terminal_monotonic: bool = False,
 ) -> dict:
     slug = run_id.strip().lower()
-    if not slug:
-        raise ValueError("run id required")
+    if not RUN_ID_RE.fullmatch(slug):
+        raise ValueError("run id must be a short lowercase lifecycle slug")
     status = status if status in RUN_STATUSES else "running"
     ts = now_iso()
     conn = connect(workroom)
     try:
         existing = conn.execute("SELECT * FROM agent_runs WHERE id = ?", (slug,)).fetchone()
         if existing:
-            ended = ts if status in {"stopped", "done", "failed"} else None
+            if terminal_monotonic and existing["status"] in RUN_TERMINAL_STATUSES:
+                if status != existing["status"]:
+                    raise ValueError(
+                        f"terminal run {slug} is already {existing['status']} and cannot become {status}"
+                    )
+                return dict(existing)
+            if terminal_monotonic and existing["agent_id"] != agent_id.strip():
+                raise ValueError("run id already belongs to a different fleet agent")
+            new_cycle = (
+                not terminal_monotonic
+                and existing["status"] in RUN_TERMINAL_STATUSES
+                and status in RUN_ACTIVE_STATUSES
+            )
+            next_task_id = task_id if new_cycle or task_id is not None else existing["task_id"]
+            ended = ts if status in RUN_TERMINAL_STATUSES else None
+            started = ts if new_cycle else existing["started_at"]
             conn.execute(
-                """UPDATE agent_runs SET task_id=COALESCE(?, task_id), role=COALESCE(NULLIF(?,''), role),
+                """UPDATE agent_runs SET task_id=?, role=COALESCE(NULLIF(?,''), role),
                    mission=COALESCE(NULLIF(?,''), mission), phase=?, status=?,
                    report_path=COALESCE(NULLIF(?,''), report_path), last_beat_at=?,
-                   ended_at=COALESCE(?, ended_at)
+                   started_at=?, ended_at=?
                    WHERE id=?""",
-                (task_id, role, mission, phase, status, report_path, ts, ended, slug),
+                (next_task_id, role, mission, phase, status, report_path, ts, started, ended, slug),
             )
         else:
+            ended = ts if status in RUN_TERMINAL_STATUSES else None
             conn.execute(
-                """INSERT INTO agent_runs(id, task_id, agent_id, role, mission, phase, status, report_path, started_at, last_beat_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?)""",
-                (slug, task_id, agent_id.strip()[:64], role[:80], mission[:240], phase[:40], status, report_path[:400], ts, ts),
+                """INSERT INTO agent_runs(id, task_id, agent_id, role, mission, phase, status, report_path, started_at, last_beat_at, ended_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                (slug, task_id, agent_id.strip()[:64], role[:80], mission[:240], phase[:40], status, report_path[:400], ts, ts, ended),
             )
         emit(conn, "RUN_BEAT", {"id": slug, "status": status, "agent_id": agent_id}, task_id, slug)
         conn.commit()

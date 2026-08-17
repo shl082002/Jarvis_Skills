@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# codex-collab-event — persist an observed Codex lifecycle event directly.
+set -euo pipefail
+
+_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_PARENT="$(cd "$_HERE/.." && pwd)"
+if [[ -f "$_PARENT/sidecars/cockpit/api/codex_collab.py" ]]; then
+  API="$_PARENT/sidecars/cockpit/api"
+elif [[ -f "$_PARENT/kit/sidecars/cockpit/api/codex_collab.py" ]]; then
+  API="$_PARENT/kit/sidecars/cockpit/api"
+else
+  echo "codex-collab-event: cockpit lifecycle adapter not found" >&2
+  exit 1
+fi
+
+exec python3 "$API/codex_collab.py" "$@"
