@@ -10,6 +10,7 @@
 #     port: 8000
 #     health: http://localhost:8000/health   (optional; TCP check otherwise)
 #     wait: 60                               (optional boot budget, seconds)
+#     restart_on_lights: true                (optional; restart on every house wake)
 #     notes: free text (optional)
 #
 # Usage:
@@ -189,7 +190,18 @@ cmd_down() {
 cmd_up_all() {
   local n rc=0
   for n in $(names); do
-    cmd_up "$n" || rc=1
+    if [[ "$(field "$n" restart_on_lights)" == "true" ]]; then
+      local port pid
+      port="$(field "$n" port)"; pid="$(port_pid "$port")"
+      if [[ -n "$pid" ]]; then
+        cmd_down "$n" || { rc=1; continue; }
+      fi
+      cmd_up "$n" || rc=1
+    elif health_ok "$n"; then
+      status_one "$n"
+    else
+      cmd_up "$n" || rc=1
+    fi
   done
   return "$rc"
 }

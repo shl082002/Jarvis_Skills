@@ -11,17 +11,22 @@ They are not the same lever.
 ## Lights
 
 Principal “turn on” / “turn off” / “lights on” / “lights off” means the
-**whole registry**, including **Mission Control** (`cockpit`, on its registered
-port).
+**whole registry**, including AI_Con's local **Mission Control** API/UI. The
+installed portable cockpit remains unregistered and opt-in.
 
 | Ask | Muscle |
 |-----|--------|
 | Lights on | `bin/svc lights on` (or `svc up all`) |
 | Lights off | `bin/svc lights off` (or `svc down all`) |
-| Board only | `svc up cockpit` / `svc down cockpit` |
+| Board only | `svc up ai-con-cockpit-api` then `svc up ai-con-cockpit-ui` |
+| Board sleep | `svc down ai-con-cockpit-ui` then `svc down ai-con-cockpit-api` |
 
 HAPPY must not skip the board on a house sleep. Status before action
 (`svc status`). Bind 127.0.0.1 only.
+
+Every house wake restarts both local Mission Control entries, even if healthy,
+so the board starts from the current local-kit code. Preserve other healthy
+services; ordinary source iteration still uses UI HMR and backend reload.
 
 ## Face vs butler
 
@@ -39,7 +44,8 @@ The assistant never flips it. Off is the default.
 ## Health (T-10 class)
 
 Never HTTP-health the board from the same worker that serves it (deadlock).
-Registry: **TCP-only** for cockpit. No `health:` URL on that entry.
+Registry: **TCP-only** for the cockpit API. The separate Vite UI may use an HTTP
+health URL. Never HTTP-health the API entry from its own worker.
 
 ## Deploy is a dispatch
 

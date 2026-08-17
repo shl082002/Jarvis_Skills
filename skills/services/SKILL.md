@@ -34,6 +34,7 @@ service-name:
   port: 8000
   health: http://localhost:8000/health   # optional; TCP port check otherwise
   wait: 60                               # optional boot budget in seconds
+  restart_on_lights: true                # optional; restart on every house wake
   notes: free text — contested ports, env requirements, sharp edges
 ```
 
@@ -68,6 +69,10 @@ binaries like `venv/bin/uvicorn`), so signals reach the real process.
 9. **Portable cockpit is opt-in in AI_Con.** Do not restore or start the
    installed-kit cockpit entry unless Mr. Stark explicitly asks. Local cockpit
    development uses separately named services rooted in `.jarvis/local-kit`.
+10. **House wake restarts only local Mission Control.** Mark its local API and
+    UI services `restart_on_lights: true`. `lights on` restarts those entries
+    from current local code, preserves every other healthy registered service,
+    starts services that are down, and refuses unhealthy or foreign listeners.
 
 ## Bootstrapping a project
 
