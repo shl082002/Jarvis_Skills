@@ -1,6 +1,6 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
-  Background, BackgroundVariant, Controls, Handle, MarkerType, Position, ReactFlow,
+  Background, BackgroundVariant, Handle, MarkerType, Position, ReactFlow,
   type Edge, type Node, type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -31,6 +31,7 @@ function edge(id: string, source: string, target: string, state: "active" | "idl
 }
 
 export function HarnessGraph({ items }: { items: ServiceItem[] }) {
+  const [focusedNode, setFocusedNode] = useState<string | null>(null);
   const { nodes, edges } = useMemo(() => {
     const byName = new Map(items.map((item) => [item.name, item]));
     const ui = byName.get("ai-con-cockpit-ui"); const api = byName.get("ai-con-cockpit-api");
@@ -56,5 +57,7 @@ export function HarnessGraph({ items }: { items: ServiceItem[] }) {
     return { nodes: graphNodes, edges: graphEdges };
   }, [items]);
 
-  return <section className="topology-panel graph-panel" aria-labelledby="active-topology"><div className="topology-panel__heading"><div><p className="eyebrow">Harness graph</p><h2 id="active-topology">Runtime topology</h2></div><p>Active traffic animates. TEST/LIVE connections remain configured until observed.</p></div><div className="harness-graph"><ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} fitView fitViewOptions={{ padding: 0.18, minZoom: 0.65, maxZoom: 1.1 }} minZoom={0.5} maxZoom={1.35} proOptions={{ hideAttribution: true }}><Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#23344a" /><Controls showInteractive={false} position="bottom-right" /></ReactFlow></div></section>;
+  const visibleNodes = nodes.map((node) => ({ ...node, selected: node.id === focusedNode }));
+
+  return <section className="topology-panel graph-panel" aria-labelledby="active-topology"><div className="topology-panel__heading"><div><p className="eyebrow">Harness graph</p><h2 id="active-topology">Runtime topology</h2></div><p>Active traffic animates. Click a service to focus it; the canvas stays fixed.</p></div><div className="harness-graph"><ReactFlow nodes={visibleNodes} edges={edges} nodeTypes={nodeTypes} onNodeClick={(_, node) => setFocusedNode(node.id)} nodesDraggable={false} nodesConnectable={false} edgesFocusable={false} elementsSelectable panOnDrag={false} panOnScroll={false} zoomOnScroll={false} zoomOnPinch={false} zoomOnDoubleClick={false} preventScrolling={false} fitView fitViewOptions={{ padding: 0.18, minZoom: 0.65, maxZoom: 1.1 }} minZoom={0.5} maxZoom={1.35} proOptions={{ hideAttribution: true }}><Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#23344a" /></ReactFlow></div></section>;
 }
