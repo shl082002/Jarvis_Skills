@@ -35,7 +35,7 @@ function RouteCanvas({ route, animate }: { route: ProductRoute; animate: boolean
     clearFrames();
     const first = requestAnimationFrame(() => {
       updateNodeInternals(nodeIds);
-      const second = requestAnimationFrame(() => { void (instanceRef.current || flow).fitView({ padding: .12, minZoom: .42, maxZoom: .78, duration: 0 }); });
+      const second = requestAnimationFrame(() => { void (instanceRef.current || flow).fitView({ padding: .035, minZoom: .3, maxZoom: 1.08, duration: 0 }); });
       framesRef.current = [second];
     });
     framesRef.current = [first];
@@ -48,7 +48,7 @@ function RouteCanvas({ route, animate }: { route: ProductRoute; animate: boolean
     observer.observe(host);
     return () => { observer.disconnect(); clearFrames(); };
   }, [clearFrames, settle]);
-  return <div ref={hostRef} className="system-route__canvas" aria-hidden="true"><ReactFlow nodes={graph.nodes} edges={graph.edges} nodeTypes={harnessNodeTypes} onInit={(instance) => { instanceRef.current = instance; settle(); }} nodesDraggable={false} nodesConnectable={false} nodesFocusable={false} edgesFocusable={false} elementsSelectable={false} panOnDrag={false} panOnScroll={false} zoomOnScroll={false} zoomOnPinch={false} zoomOnDoubleClick={false} preventScrolling={false} minZoom={.4} maxZoom={.8} proOptions={{ hideAttribution: true }}><Background variant={BackgroundVariant.Dots} gap={18} size={1} color="#23344a" /></ReactFlow></div>;
+  return <div ref={hostRef} className="system-route__canvas" aria-hidden="true"><ReactFlow nodes={graph.nodes} edges={graph.edges} nodeTypes={harnessNodeTypes} onInit={(instance) => { instanceRef.current = instance; settle(); }} nodesDraggable={false} nodesConnectable={false} nodesFocusable={false} edgesFocusable={false} elementsSelectable={false} panOnDrag={false} panOnScroll={false} zoomOnScroll={false} zoomOnPinch={false} zoomOnDoubleClick={false} preventScrolling={false} minZoom={.28} maxZoom={1.12} proOptions={{ hideAttribution: true }}><Background variant={BackgroundVariant.Dots} gap={18} size={1} color="#23344a" /></ReactFlow></div>;
 }
 
 function ProductRouteView({ route, animate }: { route: ProductRoute; animate: boolean }) {
