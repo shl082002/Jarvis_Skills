@@ -41,14 +41,21 @@ const PORTRAITS: Record<string, ReactNode> = {
   </>,
 };
 
-export function RoleSigil({ agentId, running = false, large = false }: { agentId: string; running?: boolean; large?: boolean }) {
+function fridayPortrait(status?: string) {
+  if (status === "failed" || status === "unknown") return "issue";
+  if (status === "waiting_for_user") return "waiting";
+  if (status === "running") return "working";
+  return "ready";
+}
+
+export function RoleSigil({ agentId, status, running = false, large = false }: { agentId: string; status?: string; running?: boolean; large?: boolean }) {
   const gradientId = useId();
   const normalized = agentId.toLowerCase();
   const classes = `role-avatar role-avatar--${normalized} ${running ? "role-avatar--running" : ""} ${large ? "role-avatar--large" : ""}`;
 
   if (normalized === "friday") {
     return <span className={`${classes} role-avatar--image`} role="img" aria-label={`${agentId} operator avatar`}>
-      <img src="/assets/jarvis/sentinel-idle.gif" alt="" />
+      <img src={`/assets/jarvis/friday-${fridayPortrait(status)}.png`} alt="" />
     </span>;
   }
 

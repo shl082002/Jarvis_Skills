@@ -50,7 +50,7 @@ function AgentFleetCard({ group, selectedId, index, onSelect, onOpenConsole }: {
   const shownProgress = progress.runId === selected.id ? progress : { runId: selected.id, state: "loading" as const, message: "Loading agent-published progress…" };
   const leadRunning = group.lead.status === "running";
   return <article className={`active-fleet-card active-fleet-card--${group.lead.status}`} style={{ "--fleet-index": index } as CSSProperties}>
-    <header><RoleSigil agentId={group.agentId} running={leadRunning} large /><div><h3>{group.agentId}</h3><p>{humanCase(selected.role || group.lead.role)}</p></div></header>
+    <header><RoleSigil agentId={group.agentId} status={selected.status} running={leadRunning} large /><div><h3>{group.agentId}</h3><p>{humanCase(selected.role || group.lead.role)}</p></div></header>
     <div className="active-fleet-card__mission"><small>Current mission</small><strong>{selected.mission || "Mission not recorded"}</strong></div>
     <div className="active-fleet-card__meta"><span className={`run-status run-status--${selected.status}`}>{selected.status}</span><span>Phase · {selected.phase || "Not recorded"}</span><span>Elapsed · {relativeTime(selected.started_at, clock)}</span><span>Heartbeat · {relativeTime(selected.last_beat_at || selected.started_at, clock)} ago</span></div>
     <div className={`active-fleet-progress active-fleet-progress--${shownProgress.state}`}><span aria-hidden="true" /><div><small>Latest published progress</small><p>{shownProgress.message}</p></div></div>
