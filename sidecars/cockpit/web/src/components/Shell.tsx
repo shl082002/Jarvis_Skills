@@ -15,9 +15,9 @@ export function Shell({ state }: { state: CockpitState }) {
   return (
     <div className="flex h-[100dvh] w-[100vw] overflow-hidden bg-[#090d14]">
       <aside className="sidebar" aria-label="Primary navigation">
-        <div className={`sidebar__mark sidebar__mark--${presence.state}`} title="Jarvis" aria-label="Jarvis">
-          <span className="sidebar__orb-core" aria-hidden="true" />
-          <span className="sidebar__orb-ring" aria-hidden="true" />
+        <div className="sidebar__wordmark" title="Jarvis" aria-label="Jarvis">
+          <span className={`sidebar__wordmark-dot health-dot--${presence.state}`} aria-hidden="true" />
+          <span>Jarvis</span>
         </div>
         <nav className="flex flex-col gap-2">
           {NAV.map((item) => (
