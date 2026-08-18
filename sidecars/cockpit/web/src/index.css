@@ -206,11 +206,10 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .run-card__signal { display: grid; width: 2.6rem; height: 2.6rem; place-items: center; color: #6f8299; }
 .role-avatar { width: 2.6rem; height: 2.6rem; overflow: visible; color: #6f8eae; filter: drop-shadow(0 5px 10px rgb(0 0 0 / .22)); }
 .role-avatar__frame { stroke: currentColor; stroke-width: .65; }
-.role-avatar__head { fill: #0c151f; stroke: currentColor; stroke-width: .75; opacity: .96; }
-.role-avatar__shoulders { fill: rgb(9 17 26 / .92); stroke: currentColor; stroke-width: .7; }
-.role-avatar__visor { fill: currentColor; opacity: .72; filter: drop-shadow(0 0 3px currentColor); }
-.role-avatar__face-line { fill: none; stroke: currentColor; stroke-width: .7; opacity: .4; }
-.role-avatar__mark { opacity: .28; }
+.role-avatar__mass { fill: #0c151f; stroke: currentColor; stroke-width: .85; opacity: .98; }
+.role-avatar__visor { fill: currentColor; stroke: currentColor; stroke-width: .55; opacity: .68; filter: drop-shadow(0 0 3px currentColor); }
+.role-avatar__line { fill: none; stroke: currentColor; stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; opacity: .72; }
+.role-avatar__detail { fill: #d9f8ff; stroke: currentColor; stroke-width: .6; filter: drop-shadow(0 0 3px currentColor); }
 .role-avatar__scan { fill: none; stroke: #d7f7ff; stroke-width: .55; opacity: 0; }
 .role-avatar__core { fill: currentColor; opacity: .65; }
 .role-avatar--friday { color: #72cfff; }
