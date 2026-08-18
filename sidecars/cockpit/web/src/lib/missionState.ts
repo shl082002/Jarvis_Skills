@@ -8,8 +8,9 @@ export type JarvisPresenceView = {
   copy: string;
 };
 
-const BAD_HEALTH = new Set(["down", "failed", "failure", "unhealthy", "error", "stale"]);
+const BAD_HEALTH = new Set(["failed", "failure", "unhealthy", "error"]);
 const UNKNOWN_HEALTH = new Set(["", "unknown", "unavailable", "unobserved"]);
+const FAILED_DETAIL = /\b(failed|failure|unhealthy|error)\b/i;
 
 function normalized(value: unknown): string {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -20,13 +21,10 @@ export function deriveJarvisPresence(state: CockpitState): JarvisPresenceView {
   const serviceHealthMissing = !services?.length;
   const serviceHasIssue = services?.some((service) => {
     const health = normalized(service.status);
-    return BAD_HEALTH.has(health) || UNKNOWN_HEALTH.has(health);
+    return BAD_HEALTH.has(health) || UNKNOWN_HEALTH.has(health) || FAILED_DETAIL.test(service.detail ?? "");
   });
-  const kitStatus = normalized(state.kit_health?.status);
-  const kitHealthMissing = !state.kit_health || UNKNOWN_HEALTH.has(kitStatus);
-  const kitHasIssue = Boolean(state.kit_health?.stale) || BAD_HEALTH.has(kitStatus);
 
-  if (serviceHealthMissing || serviceHasIssue || kitHealthMissing || kitHasIssue) {
+  if (serviceHealthMissing || serviceHasIssue) {
     return {
       state: "issue",
       label: "Issue detected",
