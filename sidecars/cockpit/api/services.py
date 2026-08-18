@@ -159,6 +159,12 @@ def list_services(workroom: Path, *, tcp_only: bool = False) -> dict:
                     "owner": owner,
                     "notes": _field(workroom, name, "notes"),
                     "protected": name.startswith("ai-con-cockpit-"),
+                    "environment": _field(workroom, name, "environment") or "local",
+                    "role": _field(workroom, name, "role") or "service",
+                    "connects": _field(workroom, name, "connects"),
+                    "upstream": _field(workroom, name, "upstream"),
+                    "upstream_env": _field(workroom, name, "upstream_env"),
+                    "upstream_url": _field(workroom, name, "upstream_url"),
                 }
             )
         return {"items": items, "ok": True, "raw": "tcp-only"}

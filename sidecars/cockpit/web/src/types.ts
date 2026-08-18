@@ -18,6 +18,12 @@ export type ServiceItem = {
   owner?: string;
   notes?: string;
   protected?: boolean;
+  environment?: string;
+  role?: string;
+  connects?: string;
+  upstream?: string;
+  upstream_env?: string;
+  upstream_url?: string;
 };
 
 export type ControlTask = {

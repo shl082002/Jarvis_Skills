@@ -2,23 +2,56 @@ import { HiArrowLongRight } from "react-icons/hi2";
 import { ServiceBoard, serviceLabel } from "../components/ServiceBoard";
 import type { CockpitState, ServiceItem } from "../types";
 
-const TOPOLOGIES = [
-  ["ai-con-cockpit-ui", "ai-con-cockpit-api"],
-  ["concierge-website", "concierge-proxy", "concierge-agent"],
-  ["corporate-frontend", "corporate-backend"],
-] as const;
+type TopologyNode = {
+  id: string; label: string; status: string; environment: string; role: string; port?: number | null; detail?: string;
+};
 
-function ActiveTopology({ items }: { items: ServiceItem[] }) {
+function serviceNode(item: ServiceItem | undefined, fallback: string): TopologyNode {
+  return item ? { id: item.name, label: serviceLabel(item.name), status: item.status, environment: item.environment || "local", role: item.role || "service", port: item.port, detail: item.detail } : { id: fallback, label: serviceLabel(fallback), status: "unknown", environment: "unknown", role: "service" };
+}
+
+function upstreamNode(source: ServiceItem | undefined): TopologyNode {
+  return { id: `${source?.name || "external"}-upstream`, label: source?.upstream || "Shared Microservices", status: source?.upstream ? "configured" : "unknown", environment: source?.upstream_env || "unknown", role: "microservices", detail: source?.upstream_url || "Connection not recorded" };
+}
+
+function connectorState(left: TopologyNode, right: TopologyNode) {
+  if (left.status === "up" && right.status === "up") return "active";
+  if (right.status === "configured") return left.status === "up" ? "configured" : "idle";
+  if (left.status === "blocked" || right.status === "blocked") return "blocked";
+  return "idle";
+}
+
+function TopologyNodeView({ node }: { node: TopologyNode }) {
+  return <div className={`topology-node topology-node--${node.status}`} title={node.detail}>
+    <div className="topology-node__top"><span className="topology-node__role">{node.role}</span><span className={`environment-badge environment-badge--${node.environment}`}>{node.environment}</span></div>
+    <strong>{node.label}</strong>
+    <small>{node.port ? `127.0.0.1:${node.port}` : node.status === "configured" ? "Configured upstream" : "No active endpoint"}</small>
+    <span className="topology-node__state">{node.status === "up" ? "Active now" : node.status === "down" ? "Sleeping" : node.status === "blocked" ? "Port blocked" : node.status}</span>
+  </div>;
+}
+
+function TopologyRoute({ label, nodes }: { label: string; nodes: TopologyNode[] }) {
+  return <div className="topology-route"><p>{label}</p><div className="topology-route__flow">{nodes.map((node, index) => <span key={node.id} className="contents">{index ? <span className={`topology-connector topology-connector--${connectorState(nodes[index - 1], node)}`}><HiArrowLongRight aria-hidden="true" /></span> : null}<TopologyNodeView node={node} /></span>)}</div></div>;
+}
+
+function FullTopology({ items }: { items: ServiceItem[] }) {
   const byName = new Map(items.map((item) => [item.name, item]));
-  const paths = TOPOLOGIES.map((path) => path.map((name) => byName.get(name)).filter((item): item is ServiceItem => item?.status === "up")).filter((path) => path.length > 0);
-  return <section className="topology-panel" aria-labelledby="active-topology"><div><p className="eyebrow">Live routing</p><h2 id="active-topology">Active topology</h2></div>{paths.length ? <div className="topology-paths">{paths.map((path) => <div key={path[0].name} className="topology-path">{path.map((service, index) => <span key={service.name} className="contents">{index ? <HiArrowLongRight className="topology-arrow" aria-hidden="true" /> : null}<span className="topology-node"><strong>{serviceLabel(service.name)}</strong><small>127.0.0.1:{service.port}</small></span></span>)}</div>)}</div> : <p className="service-empty">No registered route is active.</p>}</section>;
+  const website = byName.get("concierge-website"); const proxy = byName.get("concierge-proxy"); const agent = byName.get("concierge-agent");
+  const browser: TopologyNode = { id: "browser", label: "Browser", status: website?.status === "up" ? "up" : "down", environment: "local", role: "client" };
+  const routes = [
+    { label: "Harness control plane", nodes: [serviceNode(byName.get("ai-con-cockpit-ui"), "ai-con-cockpit-ui"), serviceNode(byName.get("ai-con-cockpit-api"), "ai-con-cockpit-api")] },
+    { label: "Concierge request path", nodes: [browser, serviceNode(website, "concierge-website"), serviceNode(proxy, "concierge-proxy"), upstreamNode(proxy)] },
+    { label: "Agent path", nodes: [serviceNode(agent, "concierge-agent"), upstreamNode(agent)] },
+    { label: "Corporate path", nodes: [serviceNode(byName.get("corporate-frontend"), "corporate-frontend"), serviceNode(byName.get("corporate-backend"), "corporate-backend")] },
+  ];
+  return <section className="topology-panel topology-panel--full" aria-labelledby="active-topology"><div className="topology-panel__heading"><div><p className="eyebrow">Harness map</p><h2 id="active-topology">Runtime topology</h2></div><p>Active flow glows. Configured TEST/LIVE links stay dashed until observed.</p></div><div className="topology-routes">{routes.map((route) => <TopologyRoute key={route.label} {...route} />)}</div></section>;
 }
 
 export function ServicesPage({ state }: { state: CockpitState }) {
   const items = state.service_board.items; const active = items.filter((item) => item.status === "up").length; const blocked = items.filter((item) => item.status === "blocked").length;
   return <div className="mx-auto max-w-[96rem] space-y-5 pb-10 sm:space-y-7">
-    <header className="services-heading"><div><p className="eyebrow">Local runtime</p><h1>Services</h1><p>See what owns each port, follow the active route, and act without guessing.</p></div><div className="services-summary"><span><strong>{active}</strong> active</span><span><strong>{items.length - active - blocked}</strong> sleeping</span>{blocked ? <span className="services-summary__warn"><strong>{blocked}</strong> blocked</span> : null}</div></header>
-    <ActiveTopology items={items} />
+    <header className="services-heading"><div><p className="eyebrow">Local runtime</p><h1>Services</h1><p>See the full harness, where traffic is active, and what each port really belongs to.</p></div><div className="services-summary"><span><strong>{active}</strong> active</span><span><strong>{items.length - active - blocked}</strong> sleeping</span>{blocked ? <span className="services-summary__warn"><strong>{blocked}</strong> blocked</span> : null}</div></header>
+    <FullTopology items={items} />
     <section aria-labelledby="registered-services"><div className="services-section-title"><div><p className="eyebrow">Registry</p><h2 id="registered-services">Registered services</h2></div><span>{items.length} total</span></div><ServiceBoard items={items} note={state.service_board.note} /></section>
   </div>;
 }

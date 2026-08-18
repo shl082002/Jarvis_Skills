@@ -16,7 +16,6 @@ export function Shell({ state }: { state: CockpitState }) {
     <div className="flex h-[100dvh] w-[100vw] overflow-hidden bg-[#090d14]">
       <aside className="sidebar" aria-label="Primary navigation">
         <div className="sidebar__wordmark" title="Jarvis" aria-label="Jarvis">
-          <span className={`sidebar__wordmark-dot health-dot--${presence.state}`} aria-hidden="true" />
           <span className="sidebar__wordmark-text">Jarvis</span>
           <span className="sidebar__wordmark-scan" aria-hidden="true" />
         </div>
@@ -28,10 +27,9 @@ export function Shell({ state }: { state: CockpitState }) {
             </NavLink>
           ))}
         </nav>
-        <div className="sidebar__health" title={presence.label}>
-          <span className={`health-dot health-dot--${presence.state}`} aria-hidden="true" />
-          <span className="hidden md:inline">System</span>
-          <span className="sr-only">System: {presence.label}</span>
+        <div className="sidebar__harness" title="AI_Con local development harness">
+          <span className="sidebar__harness-kicker">Harness</span>
+          <span className="sidebar__harness-name">Local · 5679</span>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -42,7 +40,6 @@ export function Shell({ state }: { state: CockpitState }) {
           </div>
           <div className="flex shrink-0 items-center gap-3 sm:gap-5">
             <div className="hidden items-center gap-2 text-xs text-[#7f8ba0] sm:flex" aria-label={`System health: ${presence.label}`}>
-              <span className={`health-dot health-dot--${presence.state}`} aria-hidden="true" />
               {presence.label}
             </div>
             <ModeSwitch current={state.mode} />
