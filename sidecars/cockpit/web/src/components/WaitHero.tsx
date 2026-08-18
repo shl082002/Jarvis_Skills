@@ -22,24 +22,24 @@ export function WaitHero({ task }: { task: ControlTask }) {
       .finally(() => setBusy(false));
   };
   return (
-    <section className={`${INK.panel} col-span-full border-[#f5a524]/40 p-[1.6vw]`}>
+    <section className="attention-card">
       <p className={`mb-[0.8vh] flex items-center gap-[0.5vw] text-[0.65rem] uppercase tracking-[0.16em] ${INK.wait}`}>
         <Mark kind="wait" />
-        WAITING_FOR_USER
+        Needs your decision
       </p>
       <h2 className="text-[1.15rem] font-semibold">
-        {task.id} · {task.title}
+        {task.title}
       </h2>
-      <p className={`mt-[0.8vh] text-[0.9rem] ${INK.mute}`}>{task.next_action || "A decision is required. Jarvis will not guess."}</p>
-      {err ? <p className={`mt-[1vh] text-[0.65rem] ${INK.wait}`}>{err}</p> : null}
+      <p className={`mt-[0.8vh] text-[0.9rem] ${INK.mute}`}>{task.next_action || "Choose how Jarvis should continue."}</p>
+      {err ? <p role="alert" className={`mt-[1vh] text-[0.65rem] ${INK.wait}`}>{err}</p> : null}
       <div className="mt-[1.6vh] flex flex-wrap gap-[0.6vw]">
         <button
           type="button"
           disabled={busy}
           onClick={() => act(`/api/tasks/${task.id}/resume`)}
-          className="rounded-[0.4rem] bg-[#7aa2ff] px-[1vw] py-[1vh] text-[0.65rem] font-semibold uppercase tracking-wider text-[#0b0e14]"
+          className="primary-action"
         >
-          Resume
+          {busy ? "Continuing…" : "Continue"}
         </button>
         <button
           type="button"

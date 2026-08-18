@@ -1,9 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { HiOutlineMap, HiOutlineQueueList, HiOutlineServer } from "react-icons/hi2";
-import { INK, MIX, OCCASION_RAIL } from "../lib/ink";
-import { MorningSwitch } from "./MorningSwitch";
+import { deriveJarvisPresence } from "../lib/missionState";
 import { ModeSwitch } from "./ModeSwitch";
-import { GauntletSwitch } from "./GauntletSwitch";
 import type { CockpitState } from "../types";
 
 const NAV = [
@@ -13,70 +11,40 @@ const NAV = [
 ] as const;
 
 export function Shell({ state }: { state: CockpitState }) {
-  const occasion = state.occasion ?? "deep";
-  const rail = OCCASION_RAIL[occasion] ?? OCCASION_RAIL.deep;
+  const presence = deriveJarvisPresence(state);
   return (
-    <div className="flex h-[100dvh] w-[100vw] overflow-hidden bg-[#0b0e14]">
-      <aside className={`w-[0.35rem] shrink-0 ${rail}`} aria-hidden />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-[12vh] shrink-0 items-center justify-between gap-[1.2vw] border-b border-[#243044]/80 bg-[#0b0e14]/85 px-[2vw] backdrop-blur-md">
-          <div className="min-w-0">
-            <h1 className="truncate font-semibold tracking-[0.12em] text-[clamp(1.1rem,2.4vh,1.85rem)] uppercase">
-              Jarvis Mission Control
-            </h1>
-            <p className={`hidden text-[0.65rem] uppercase tracking-wider sm:block ${INK.mute}`}>
-              {occasion} · {MIX[occasion] ?? MIX.away}
-            </p>
-          </div>
-          <nav className="hidden items-center gap-[0.4vw] md:flex">
-            {NAV.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  `flex items-center gap-[0.4vw] rounded-full px-[0.9vw] py-[0.6vh] text-[0.7rem] uppercase tracking-wider ${
-                    isActive ? "bg-[#1a2233] text-[#e8edf7]" : `${INK.mute} hover:text-[#e8edf7]`
-                  }`
-                }
-              >
-                <item.icon className="h-[1rem] w-[1rem]" />
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
-          <div className="flex shrink-0 items-center gap-[1vw]">
-            <span className={`hidden text-[0.65rem] uppercase tracking-wider lg:inline ${INK.mute}`}>
-              {state.mode}
-            </span>
-            <MorningSwitch
-              on={Boolean(state.morning_open?.on)}
-              hour={state.morning_open?.hour ?? 6}
-              minute={state.morning_open?.minute ?? 0}
-              errText={state.morning_open?.last_error}
-            />
-            <GauntletSwitch on={Boolean(state.gauntlet?.on)} />
-            <ModeSwitch current={state.mode} />
-          </div>
-        </header>
-        <nav className="flex h-[6vh] items-center gap-[1vw] border-b border-[#243044]/60 px-[2vw] md:hidden">
+    <div className="flex h-[100dvh] w-[100vw] overflow-hidden bg-[#090d14]">
+      <aside className="sidebar" aria-label="Primary navigation">
+        <div className="sidebar__mark" aria-hidden="true">J</div>
+        <nav className="flex flex-col gap-2">
           {NAV.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                `flex items-center gap-[0.4vw] text-[0.7rem] uppercase tracking-wider ${
-                  isActive ? "text-[#e8edf7]" : INK.mute
-                }`
-              }
-            >
-              <item.icon className="h-[1rem] w-[1rem]" />
-              {item.label}
+            <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `sidebar__link ${isActive ? "sidebar__link--active" : ""}`}>
+              <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span>{item.label}</span>
             </NavLink>
           ))}
         </nav>
-        <main className="min-h-0 flex-1 overflow-y-auto px-[2vw] py-[2vh]">
+        <div className="sidebar__health" title={presence.label}>
+          <span className={`health-dot health-dot--${presence.state}`} aria-hidden="true" />
+          <span className="hidden md:inline">System</span>
+          <span className="sr-only">System: {presence.label}</span>
+        </div>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="mission-header">
+          <div className="min-w-0">
+            <p className="text-[0.62rem] uppercase tracking-[0.2em] text-[#657187]">Jarvis</p>
+            <h1 className="truncate text-[clamp(1rem,2.1vh,1.35rem)] font-medium tracking-[0.04em]">Mission Control</h1>
+          </div>
+          <div className="flex shrink-0 items-center gap-3 sm:gap-5">
+            <div className="hidden items-center gap-2 text-xs text-[#7f8ba0] sm:flex" aria-label={`System health: ${presence.label}`}>
+              <span className={`health-dot health-dot--${presence.state}`} aria-hidden="true" />
+              {presence.label}
+            </div>
+            <ModeSwitch current={state.mode} />
+          </div>
+        </header>
+        <main className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-7">
           <Outlet />
         </main>
       </div>
