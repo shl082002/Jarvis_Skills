@@ -45,7 +45,7 @@ export function Shell({ state }: { state: CockpitState }) {
             <ModeSwitch current={state.mode} />
           </div>
         </header>
-        <main className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-7">
+        <main className="mission-scroll min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-7">
           <Outlet />
         </main>
       </div>
