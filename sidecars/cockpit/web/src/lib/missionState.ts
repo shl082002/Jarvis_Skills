@@ -1,4 +1,4 @@
-import type { AgentRun, CockpitState, ControlTask } from "../types";
+import type { CockpitState, ControlTask } from "../types";
 
 export type JarvisPresence = "issue" | "attention" | "working" | "ready";
 
@@ -67,18 +67,4 @@ export function mapMissionQueue(tasks: ControlTask[], waiting?: ControlTask | nu
     later: tasks.filter((task) => task.lane === "parked"),
     attention: waiting ?? awaiting[0] ?? null,
   };
-}
-
-const ACTIVE_PRIORITY: Record<string, number> = { running: 0, queued: 1, idle: 2, waiting_for_user: 3 };
-
-export function selectPrimaryActiveRun(runs: AgentRun[]): AgentRun | null {
-  const active = runs.filter((run) => run.status in ACTIVE_PRIORITY);
-  if (!active.length) return null;
-  return [...active].sort((a, b) => {
-    const priority = ACTIVE_PRIORITY[a.status] - ACTIVE_PRIORITY[b.status];
-    if (priority) return priority;
-    const aTime = Date.parse(a.last_beat_at || a.started_at) || 0;
-    const bTime = Date.parse(b.last_beat_at || b.started_at) || 0;
-    return bTime - aTime || a.id.localeCompare(b.id);
-  })[0];
 }
