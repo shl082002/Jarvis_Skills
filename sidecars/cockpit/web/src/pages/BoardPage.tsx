@@ -1,41 +1,22 @@
+import { ActiveWorkHero } from "../components/ActiveWorkHero";
 import { JarvisPresence } from "../components/JarvisPresence";
 import { WaitHero } from "../components/WaitHero";
-import { deriveJarvisPresence, mapMissionQueue } from "../lib/missionState";
+import { deriveJarvisPresence, mapMissionQueue, selectPrimaryActiveRun } from "../lib/missionState";
 import type { CockpitState, ControlTask } from "../types";
 
-function MissionCard({ task }: { task: ControlTask }) {
-  return (
-    <li className="mission-card">
-      <h3 className="text-sm font-medium text-[#e8edf7] sm:text-base">{task.title}</h3>
-      {task.next_action ? <p className="mt-2 text-sm leading-relaxed text-[#7f8ba0]">{task.next_action}</p> : null}
-    </li>
-  );
-}
-
-function MissionLane({ title, tasks, empty }: { title: string; tasks: ControlTask[]; empty: string }) {
-  return (
-    <section aria-labelledby={`lane-${title.toLowerCase()}`}>
-      <div className="mb-3 flex items-center justify-between">
-        <h2 id={`lane-${title.toLowerCase()}`} className="eyebrow">{title}</h2>
-        {tasks.length ? <span className="text-xs tabular-nums text-[#657187]">{tasks.length}</span> : null}
-      </div>
-      {tasks.length ? <ul className="space-y-3">{tasks.map((task) => <MissionCard key={task.id} task={task} />)}</ul> : <p className="empty-lane">{empty}</p>}
-    </section>
-  );
+function Lane({ title, tasks, limit, compact = false, collapseEmpty = false }: { title: string; tasks: ControlTask[]; limit: number; compact?: boolean; collapseEmpty?: boolean }) {
+  const visible = tasks.slice(0, limit); const remaining = Math.max(0, tasks.length - limit);
+  return <section className={`command-lane command-lane--${compact ? "compact" : "full"}`} aria-labelledby={`lane-${title.toLowerCase()}`}><header><h2 id={`lane-${title.toLowerCase()}`}>{title}</h2><span>{tasks.length}</span></header>{!tasks.length && collapseEmpty ? null : visible.length ? <ul>{visible.map((task) => <li key={task.id}><strong>{task.title}</strong>{task.next_action ? <p>{task.next_action}</p> : null}</li>)}</ul> : <p className="command-lane__empty">Nothing queued.</p>}{remaining ? <p className="command-lane__more">+{remaining} more</p> : null}</section>;
 }
 
 export function BoardPage({ state }: { state: CockpitState }) {
   const queue = mapMissionQueue(state.tasks ?? [], state.waiting);
   const presence = deriveJarvisPresence(state);
-  return (
-    <div className="mx-auto max-w-[86rem] space-y-5 pb-10 sm:space-y-7">
-      <JarvisPresence presence={presence} />
-      {queue.attention ? <WaitHero task={queue.attention} /> : null}
-      <div className="mission-queue">
-        <MissionLane title="Now" tasks={queue.now} empty="Nothing active." />
-        <MissionLane title="Next" tasks={queue.next} empty="No mission queued." />
-        <MissionLane title="Later" tasks={queue.later} empty="Nothing held for later." />
-      </div>
-    </div>
-  );
+  const primaryRun = selectPrimaryActiveRun(state.runs ?? []);
+  return <div className="board-command mx-auto max-w-[86rem] space-y-4 pb-10">
+    <JarvisPresence presence={presence} />
+    {queue.attention ? <WaitHero task={queue.attention} /> : null}
+    {primaryRun ? <ActiveWorkHero run={primaryRun} /> : <section className="active-work-empty"><p className="eyebrow">Primary active work</p><strong>No observed active run</strong><span>Jarvis is ready for the next command.</span></section>}
+    <div className="command-queue"><Lane title="Now" tasks={queue.now} limit={3} /><Lane title="Next" tasks={queue.next} limit={5} compact /><Lane title="Later" tasks={queue.later} limit={4} compact collapseEmpty /></div>
+  </div>;
 }

@@ -13,7 +13,7 @@ function useDesktop() {
   return desktop;
 }
 
-export function FleetConsole({ runId, closeRequested, returnFocus, onClosed }: { runId: string; closeRequested: boolean; returnFocus: HTMLButtonElement | null; onClosed: () => void }) {
+export function FleetConsole({ runId, closeRequested, returnFocus, onClosed, presentation = "auto" }: { runId: string; closeRequested: boolean; returnFocus: HTMLButtonElement | null; onClosed: () => void; presentation?: "auto" | "modal" }) {
   const [data, setData] = useState<RunExplain | null>(null);
   const [error, setError] = useState("");
   const [stopping, setStopping] = useState(false);
@@ -21,7 +21,8 @@ export function FleetConsole({ runId, closeRequested, returnFocus, onClosed }: {
   const panelRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const desktop = useDesktop();
-  const finishClose = useCallback(() => { if (phase === "exit") return; setPhase("exit"); window.setTimeout(onClosed, desktop || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 320); }, [desktop, onClosed, phase]);
+  const modal = presentation === "modal" || !desktop;
+  const finishClose = useCallback(() => { if (phase === "exit") return; setPhase("exit"); window.setTimeout(onClosed, !modal || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 320); }, [modal, onClosed, phase]);
 
   useEffect(() => { const frame = requestAnimationFrame(() => setPhase("open")); return () => cancelAnimationFrame(frame); }, []);
   useEffect(() => { if (closeRequested) finishClose(); }, [closeRequested, finishClose]);
@@ -31,7 +32,7 @@ export function FleetConsole({ runId, closeRequested, returnFocus, onClosed }: {
     return () => controller.abort();
   }, [runId]);
   useEffect(() => {
-    if (desktop) return;
+    if (!modal) return;
     const previousOverflow = document.body.style.overflow; document.body.style.overflow = "hidden"; closeRef.current?.focus();
     const keydown = (event: KeyboardEvent) => {
       if (event.key === "Escape") { event.preventDefault(); finishClose(); return; }
@@ -44,7 +45,7 @@ export function FleetConsole({ runId, closeRequested, returnFocus, onClosed }: {
     };
     document.addEventListener("keydown", keydown);
     return () => { document.body.style.overflow = previousOverflow; document.removeEventListener("keydown", keydown); returnFocus?.focus(); };
-  }, [desktop, finishClose, returnFocus]);
+  }, [modal, finishClose, returnFocus]);
   const currentData = data?.run.id === runId ? data : null;
   const active = Boolean(currentData && ACTIVE_RUN_STATUSES.has(currentData.run.status));
   const timeline = useMemo(() => currentData?.events ?? [], [currentData]);
@@ -53,6 +54,6 @@ export function FleetConsole({ runId, closeRequested, returnFocus, onClosed }: {
     {!currentData && !error ? <p className="console-state" role="status">Loading observed run data…</p> : null}{error ? <p className="console-state console-state--error" role="alert">{error}</p> : null}
     {currentData ? <div className="fleet-console__content"><div className="console-status"><span className={`run-status run-status--${currentData.run.status}`}>{currentData.run.status}</span><strong>{currentData.run.mission || "Mission not recorded"}</strong></div><dl className="console-metadata"><div><dt>Role</dt><dd>{currentData.run.role || "Not recorded"}</dd></div><div><dt>Phase</dt><dd>{currentData.run.phase || "Not recorded"}</dd></div><div><dt>Task</dt><dd>{currentData.task ? `${currentData.task.id} · ${currentData.task.title}` : "No linked task"}</dd></div><div><dt>Duration</dt><dd>{duration(currentData.run.started_at, currentData.run.ended_at || currentData.run.last_beat_at)}</dd></div><div><dt>Started</dt><dd>{formatTime(currentData.run.started_at)}</dd></div><div><dt>Last observed</dt><dd>{formatTime(currentData.run.last_beat_at)}</dd></div><div><dt>Ended</dt><dd>{formatTime(currentData.run.ended_at)}</dd></div><div><dt>Published report</dt><dd>{currentData.report.available ? `Available · ${currentData.report.path}` : currentData.report.path ? `Not available · ${currentData.report.path}` : "Not published"}</dd></div></dl><section className="console-timeline" aria-labelledby="run-timeline"><h3 id="run-timeline">Observed timeline</h3>{timeline.length ? <ol>{timeline.map((event) => <li key={event.id}><time>{formatTime(event.created_at)}</time><div><strong>{event.type === "RUN_LOG" ? event.payload.level || "progress" : event.payload.status || event.type}</strong><p>{event.type === "RUN_LOG" ? event.payload.message : `${event.payload.agent_id || currentData.run.agent_id} · ${event.payload.status || "lifecycle observed"}`}</p></div></li>)}</ol> : <p>No agent-published events recorded.</p>}</section>{currentData.live ? <p className="console-live">Live observation available · last beat {formatTime(currentData.live.last_beat)}</p> : <p className="console-live">No live observation available.</p>}{active ? <button type="button" className="console-stop" disabled={stopping} onClick={() => { setStopping(true); void postJson(`/api/runs/${encodeURIComponent(runId)}/stop`, {}).then(finishClose).catch((reason: Error) => setError(reason.message)).finally(() => setStopping(false)); }}>{stopping ? "Stopping…" : "Stop active run"}</button> : null}</div> : null}
   </section>;
-  if (desktop) return <aside className="fleet-console fleet-console--inline" role="complementary" aria-labelledby="fleet-console-title">{content}</aside>;
+  if (!modal) return <aside className="fleet-console fleet-console--inline" role="complementary" aria-labelledby="fleet-console-title">{content}</aside>;
   return <aside className={`fleet-console fleet-console--modal fleet-console--${phase}`} role="dialog" aria-modal="true" aria-labelledby="fleet-console-title"><button type="button" className="fleet-console__backdrop" onClick={finishClose} aria-label="Close Fleet Console" />{content}</aside>;
 }

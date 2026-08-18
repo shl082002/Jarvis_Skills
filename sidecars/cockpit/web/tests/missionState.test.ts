@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deriveJarvisPresence, mapMissionQueue } from "../src/lib/missionState.ts";
-import type { CockpitState, ControlTask } from "../src/types.ts";
+import { deriveJarvisPresence, mapMissionQueue, selectPrimaryActiveRun } from "../src/lib/missionState.ts";
+import type { AgentRun, CockpitState, ControlTask } from "../src/types.ts";
 
 const task = (lane: string, id = lane): ControlTask => ({
   id,
@@ -71,4 +71,22 @@ test("queue maps customer language and selects at most one attention task", () =
   assert.deepEqual(queue.next.map(({ id }) => id), ["x"]);
   assert.deepEqual(queue.later.map(({ id }) => id), ["p"]);
   assert.equal(queue.attention?.id, "a");
+});
+
+const activeRun = (id: string, status: string, beat = "2026-08-18T10:00:00Z"): AgentRun => ({ id, status, last_beat_at: beat, started_at: "2026-08-18T09:00:00Z", ended_at: null, agent_id: "friday", role: "builder", mission: id, phase: "build", task_id: null, report_path: "" });
+
+test("primary active run honors lifecycle priority before recency", () => {
+  const selected = selectPrimaryActiveRun([activeRun("wait", "waiting_for_user", "2026-08-18T12:00:00Z"), activeRun("idle", "idle"), activeRun("queue", "queued"), activeRun("run", "running", "2026-08-18T08:00:00Z")]);
+  assert.equal(selected?.id, "run");
+});
+
+test("primary active run uses newest heartbeat then stable id tie", () => {
+  assert.equal(selectPrimaryActiveRun([activeRun("old", "running", "2026-08-18T09:00:00Z"), activeRun("new", "running", "2026-08-18T11:00:00Z")])?.id, "new");
+  assert.equal(selectPrimaryActiveRun([activeRun("zeta", "queued"), activeRun("alpha", "queued")])?.id, "alpha");
+});
+
+test("primary active run handles invalid time and no active run", () => {
+  assert.equal(selectPrimaryActiveRun([activeRun("invalid", "running", "not-a-date"), activeRun("valid", "running", "2026-08-18T11:00:00Z")])?.id, "valid");
+  assert.equal(selectPrimaryActiveRun([activeRun("done", "done")]), null);
+  assert.equal(selectPrimaryActiveRun([]), null);
 });
