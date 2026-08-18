@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { HiOutlineCheckCircle, HiOutlineExclamationTriangle } from "react-icons/hi2";
 import { FleetConsole } from "../components/FleetConsole";
+import { FleetConsoleEmpty } from "../components/FleetConsoleEmpty";
 import { RunGrid } from "../components/RunGrid";
 import { ACTIVE_RUN_STATUSES, ATTENTION_RUN_STATUSES, DEFAULT_RUN_FILTERS, defaultHistoryWindow, filterRuns, groupRunsByLocalDate, orderRuns, type RecentFilter, type RunFilters } from "../lib/runGrouping";
 import type { CockpitState } from "../types";
@@ -29,7 +30,7 @@ export function RunsPage({ state }: { state: CockpitState }) {
   const updateFilters = (next: RunFilters) => { setFilters(next); setHistoryExpanded(false); };
 
   return <div className="runs-page mx-auto max-w-[80rem] pb-10">
-    <header className="runs-heading"><div><p className="eyebrow">Fleet operations</p><h1>Runs</h1></div><div className="runs-summary" aria-label="Run summary"><span className={active.some((run) => run.status === "running") ? "runs-summary__active" : ""}><strong>{active.filter((run) => run.status === "running").length}</strong> running</span><span><strong>{active.filter((run) => run.status === "queued").length}</strong> queued</span>{totalAttention ? <span className="runs-summary__warn"><strong>{totalAttention}</strong> attention</span> : null}</div></header>
+    <header className="runs-heading"><h1>Runs</h1><div className="runs-summary" aria-label="Run summary"><span className={active.some((run) => run.status === "running") ? "runs-summary__active" : ""}><strong>{active.filter((run) => run.status === "running").length}</strong> running</span><span><strong>{active.filter((run) => run.status === "queued").length}</strong> queued</span>{totalAttention ? <span className="runs-summary__warn"><strong>{totalAttention}</strong> attention</span> : null}</div></header>
     <section className="runs-filters" aria-label="Filter runs">
       <div className="runs-filter-row"><label><span>Recent</span><select value={filters.recent} onChange={(event) => updateFilters({ ...filters, recent: event.target.value as RecentFilter })}><option value="24h">24 hours</option><option value="7d">7 days</option><option value="30d">30 days</option><option value="all">All</option><option value="custom">Custom</option></select></label><label><span>Status</span><select value={filters.status} onChange={(event) => updateFilters({ ...filters, status: event.target.value })}><option value="">All statuses</option>{statuses.map((status) => <option key={status}>{status}</option>)}</select></label><label><span>Agent</span><select value={filters.agent} onChange={(event) => updateFilters({ ...filters, agent: event.target.value })}><option value="">All agents</option>{agents.map((agent) => <option key={agent}>{agent}</option>)}</select></label><label className="runs-filter-search"><span>Search</span><input type="search" value={filters.search} placeholder="Mission, task, run…" onChange={(event) => updateFilters({ ...filters, search: event.target.value })} /></label></div>
       {filters.recent === "custom" ? <div className="runs-custom-dates"><label><span>Start date</span><input type="date" value={filters.startDate} onChange={(event) => updateFilters({ ...filters, startDate: event.target.value })} /></label><label><span>End date</span><input type="date" value={filters.endDate} onChange={(event) => updateFilters({ ...filters, endDate: event.target.value })} /></label></div> : null}
@@ -43,7 +44,7 @@ export function RunsPage({ state }: { state: CockpitState }) {
         {historyDates.map((group) => <section key={group.key} className="history-date"><h3>{group.label}</h3><RunGrid runs={group.runs} onOpen={openRun} selectedId={selection?.id} variant="history" /></section>)}
         {historyWindow.remaining ? <button type="button" className="runs-history-reveal" onClick={() => setHistoryExpanded(true)}>Show remaining {historyWindow.remaining}</button> : historyExpanded && history.length > 8 ? <button type="button" className="runs-history-reveal" onClick={() => setHistoryExpanded(false)}>Show less</button> : null}
       </div>
-      {selection ? <FleetConsole runId={selection.id} closeRequested={closeRequested} returnFocus={selection.opener} onClosed={() => { setSelection(null); setCloseRequested(false); }} /> : <aside className="fleet-console-empty" aria-label="Fleet Console"><p className="eyebrow">Fleet Console</p><strong>Select a run</strong><span>Observed metadata and agent-published events will appear here.</span></aside>}
+      {selection ? <FleetConsole runId={selection.id} closeRequested={closeRequested} returnFocus={selection.opener} onClosed={() => { setSelection(null); setCloseRequested(false); }} /> : <FleetConsoleEmpty />}
     </div>
   </div>;
 }
