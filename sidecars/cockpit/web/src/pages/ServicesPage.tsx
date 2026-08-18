@@ -11,7 +11,7 @@ function serviceNode(item: ServiceItem | undefined, fallback: string): TopologyN
 }
 
 function upstreamNode(source: ServiceItem | undefined): TopologyNode {
-  return { id: `${source?.name || "external"}-upstream`, label: source?.upstream || "Shared Microservices", status: source?.upstream ? "configured" : "unknown", environment: source?.upstream_env || "unknown", role: "microservices", detail: source?.upstream_url || "Connection not recorded" };
+  return { id: "shared-microservices", label: source?.upstream || "Shared Microservices", status: source?.upstream ? "configured" : "unknown", environment: source?.upstream_env || "unknown", role: "microservices", detail: source?.upstream_url || "Connection not recorded" };
 }
 
 function connectorState(left: TopologyNode, right: TopologyNode) {
@@ -36,15 +36,13 @@ function TopologyRoute({ label, nodes }: { label: string; nodes: TopologyNode[] 
 
 function FullTopology({ items }: { items: ServiceItem[] }) {
   const byName = new Map(items.map((item) => [item.name, item]));
-  const website = byName.get("concierge-website"); const proxy = byName.get("concierge-proxy"); const agent = byName.get("concierge-agent");
+  const website = byName.get("concierge-website"); const proxy = byName.get("concierge-proxy"); const corporateBackend = byName.get("corporate-backend");
   const browser: TopologyNode = { id: "browser", label: "Browser", status: website?.status === "up" ? "up" : "down", environment: "local", role: "client" };
-  const routes = [
-    { label: "Harness control plane", nodes: [serviceNode(byName.get("ai-con-cockpit-ui"), "ai-con-cockpit-ui"), serviceNode(byName.get("ai-con-cockpit-api"), "ai-con-cockpit-api")] },
-    { label: "Concierge request path", nodes: [browser, serviceNode(website, "concierge-website"), serviceNode(proxy, "concierge-proxy"), upstreamNode(proxy)] },
-    { label: "Agent path", nodes: [serviceNode(agent, "concierge-agent"), upstreamNode(agent)] },
-    { label: "Corporate path", nodes: [serviceNode(byName.get("corporate-frontend"), "corporate-frontend"), serviceNode(byName.get("corporate-backend"), "corporate-backend")] },
-  ];
-  return <section className="topology-panel topology-panel--full" aria-labelledby="active-topology"><div className="topology-panel__heading"><div><p className="eyebrow">Harness map</p><h2 id="active-topology">Runtime topology</h2></div><p>Active flow glows. Configured TEST/LIVE links stay dashed until observed.</p></div><div className="topology-routes">{routes.map((route) => <TopologyRoute key={route.label} {...route} />)}</div></section>;
+  const harness = [serviceNode(byName.get("ai-con-cockpit-ui"), "ai-con-cockpit-ui"), serviceNode(byName.get("ai-con-cockpit-api"), "ai-con-cockpit-api")];
+  const concierge = [browser, serviceNode(website, "concierge-website"), serviceNode(proxy, "concierge-proxy")];
+  const corporate = [serviceNode(byName.get("corporate-frontend"), "corporate-frontend"), serviceNode(corporateBackend, "corporate-backend")];
+  const shared = upstreamNode(proxy ?? corporateBackend);
+  return <section className="topology-panel topology-panel--full" aria-labelledby="active-topology"><div className="topology-panel__heading"><div><p className="eyebrow">Harness map</p><h2 id="active-topology">Runtime topology</h2></div><p>Active flow glows. Both application paths converge on one shared TEST service plane.</p></div><div className="topology-routes"><TopologyRoute label="Harness control plane" nodes={harness} /><div className="topology-mesh"><div className="topology-mesh__paths"><TopologyRoute label="Concierge request path" nodes={concierge} /><TopologyRoute label="Corporate request path" nodes={corporate} /></div><div className="topology-mesh__merge" aria-hidden="true"><HiArrowLongRight /><HiArrowLongRight /></div><div className="topology-mesh__shared"><TopologyNodeView node={shared} /><span>Shared by Concierge and Corporate</span></div></div></div></section>;
 }
 
 export function ServicesPage({ state }: { state: CockpitState }) {

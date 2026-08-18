@@ -49,7 +49,7 @@ export function ServiceBoard({ items, note }: { items: ServiceItem[]; note?: str
             <li key={service.name} className={`service-card service-card--${service.status}`}>
               <div className="service-card__head">
                 <span className={`service-status service-status--${service.status}`} aria-hidden="true" />
-                <div className="min-w-0"><h3>{serviceLabel(service.name)}</h3><p>{statusCopy(service.status)}</p></div>
+                <div className="min-w-0"><h3>{serviceLabel(service.name)}</h3><p>{active ? "Active now" : statusCopy(service.status)}</p></div>
                 <span className="service-port">:{service.port ?? "—"}</span>
               </div>
               <p className="service-detail">{service.detail}</p>
