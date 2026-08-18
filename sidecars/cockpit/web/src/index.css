@@ -343,8 +343,8 @@ button:focus-visible, select:focus-visible, a:focus-visible {
   .fleet-console--inline { position: static; min-width: 0; border-left: 1px solid #223249; background: #0b121b; }
   .fleet-console--inline .fleet-console__panel { position: static; width: auto; height: 100%; max-height: calc(100dvh - 15rem); border: 0; box-shadow: none; }
   .fleet-console-empty { display: grid; align-content: center; justify-items: center; gap: .35rem; border-left: 1px solid #1d2b3e; padding: 2rem; text-align: center; }
-  .fleet-console-empty strong { margin-top: .4rem; color: #9caec2; font-size: .82rem; }
-  .fleet-console-empty span { max-width: 18rem; color: #53657b; font-size: .68rem; line-height: 1.5; }
+.fleet-console-empty strong { display: block; margin-top: .4rem; color: #9caec2; font-size: .82rem; }
+.fleet-console-empty span { display: block; max-width: 18rem; margin-top: .35rem; color: #53657b; font-size: .68rem; line-height: 1.5; }
 }
 @media (max-width: 760px) { .runs-filter-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .runs-filter-search { grid-column: 1 / -1; } .runs-custom-dates { grid-template-columns: repeat(2, minmax(0, 1fr)); } .runs-navigator { max-height: none; } }
 
