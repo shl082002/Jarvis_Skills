@@ -16,10 +16,13 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 }
 
 .sidebar { width: 4.5rem; flex: none; display: flex; flex-direction: column; gap: 2rem; padding: 1rem 0.65rem; border-right: 1px solid #1c2636; background: #0c111a; }
-.sidebar__wordmark { display: flex; min-height: 2.5rem; align-items: center; justify-content: center; gap: .38rem; color: #a8d7ff; font-size: .64rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
-.sidebar__wordmark-dot { width: .34rem; height: .34rem; flex: none; border-radius: 50%; background: #69c7ff; box-shadow: 0 0 9px rgb(105 199 255 / .7); }
+.sidebar__wordmark { position: relative; display: flex; min-height: 3.75rem; align-items: center; justify-content: center; gap: .38rem; overflow: hidden; border: 1px solid rgb(105 199 255 / .13); border-radius: .75rem; background: linear-gradient(145deg, rgb(105 199 255 / .075), transparent 62%); color: #b8dfff; }
+.sidebar__wordmark-text { font-size: .72rem; font-weight: 650; letter-spacing: .13em; text-transform: uppercase; text-shadow: 0 0 18px rgb(105 199 255 / .3); }
+.sidebar__wordmark-dot { width: .38rem; height: .38rem; flex: none; border-radius: 50%; background: #69c7ff; box-shadow: 0 0 9px rgb(105 199 255 / .7); animation: wordmark-pulse 2.8s ease-in-out infinite; }
 .sidebar__wordmark-dot.health-dot--attention { background: #f5b84b; box-shadow: 0 0 9px rgb(245 184 75 / .65); }
 .sidebar__wordmark-dot.health-dot--issue { background: #ff6e79; box-shadow: 0 0 9px rgb(255 110 121 / .65); }
+.sidebar__wordmark-scan { position: absolute; right: 12%; bottom: .55rem; left: 12%; height: 1px; overflow: hidden; background: rgb(105 199 255 / .12); }
+.sidebar__wordmark-scan::after { position: absolute; width: 38%; height: 100%; background: linear-gradient(90deg, transparent, #7fc9ff, transparent); content: ""; animation: wordmark-scan 4s ease-in-out infinite; }
 .sidebar__link { display: flex; align-items: center; justify-content: center; gap: .75rem; min-height: 2.75rem; padding: .65rem; border-radius: .6rem; color: #718097; font-size: .78rem; transition: color 160ms ease, background 160ms ease; }
 .sidebar__link span { display: none; }
 .sidebar__link:hover { color: #d9e6f7; background: #111a27; }
@@ -50,6 +53,8 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .empty-lane { min-height: 5.5rem; display: flex; align-items: center; border: 1px dashed #202d3f; border-radius: .7rem; padding: 1rem; color: #59667a; font-size: .82rem; }
 @keyframes jarvis-breathe { 50% { transform: translate(-50%, -50%) scale(1.12); opacity: .82; } }
 @keyframes jarvis-turn { to { transform: translate(-50%, -50%) rotate(360deg); } }
-@media (min-width: 768px) { .sidebar { width: 12.5rem; padding: 1.25rem 1rem; } .sidebar__wordmark { justify-content: flex-start; padding-inline: .75rem; font-size: .72rem; } .sidebar__link { justify-content: flex-start; padding-inline: .8rem; } .sidebar__link span { display: inline; } .sidebar__health { justify-content: flex-start; padding: .75rem; } .mission-header { padding-inline: 1.75rem; } }
+@keyframes wordmark-pulse { 50% { transform: scale(1.24); opacity: .72; } }
+@keyframes wordmark-scan { 0%, 18% { left: -40%; opacity: 0; } 35%, 65% { opacity: 1; } 82%, 100% { left: 102%; opacity: 0; } }
+@media (min-width: 768px) { .sidebar { width: 12.5rem; padding: 1.25rem 1rem; } .sidebar__wordmark { min-height: 4.5rem; justify-content: flex-start; gap: .65rem; padding-inline: 1rem; } .sidebar__wordmark-text { font-size: 1.05rem; letter-spacing: .16em; } .sidebar__link { justify-content: flex-start; padding-inline: .8rem; } .sidebar__link span { display: inline; } .sidebar__health { justify-content: flex-start; padding: .75rem; } .mission-header { padding-inline: 1.75rem; } }
 @media (max-width: 720px) { .jarvis-presence { grid-template-columns: 5.5rem 1fr; min-height: 12rem; } .mission-queue { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
