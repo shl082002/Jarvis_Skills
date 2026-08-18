@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from mode import read_mode
+from project import parse_live
 from store import get_run, get_task, list_run_events, list_runs, now_iso, upsert_run
 
 FLEET = {
@@ -141,14 +142,13 @@ def explain_run(workroom: Path, run_id: str) -> dict[str, Any]:
     if not run:
         raise ValueError("unknown run")
     task = get_task(workroom, run["task_id"]) if run.get("task_id") else None
-    live_path = workroom / "live" / f"{run['agent_id']}.json"
-    live: Optional[dict[str, Any]] = None
-    if live_path.is_file():
-        try:
-            loaded = json.loads(live_path.read_text(encoding="utf-8"))
-            live = loaded if isinstance(loaded, dict) else None
-        except (OSError, json.JSONDecodeError):
-            live = None
+    live = next(
+        (
+            item for item in parse_live(workroom / "live")
+            if item.get("id") == run["id"] and item.get("freshness") == "fresh"
+        ),
+        None,
+    )
     report_path = str(run.get("report_path") or "")
     report_available = False
     if report_path:

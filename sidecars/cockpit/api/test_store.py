@@ -12,7 +12,7 @@ from compat import normalize_pcr_link, tracker_is_legacy_read_only
 from dispatch import deploy_run, explain_run, stop_run, write_principal_reply
 from morning_open import read_morning
 from mode import read_mode
-from store import create_task, derive_occasion, list_tasks, update_task, upsert_run
+from store import create_task, derive_occasion, list_tasks, now_iso, update_task, upsert_run
 from tracker_sync import export_tracker, import_tracker_if_empty
 
 
@@ -143,6 +143,28 @@ class StoreTests(unittest.TestCase):
         stopped = stop_run(self.wr, out["run"]["id"])
         self.assertEqual(stopped["run"]["status"], "stopped")
         self.assertEqual(stopped["dispatch"]["action"], "stop")
+
+    def test_explain_does_not_attach_role_beat_to_unique_run(self) -> None:
+        run = upsert_run(
+            self.wr,
+            run_id="codex-friday-unique",
+            agent_id="friday",
+            role="builder",
+            mission="Unique observed collaboration",
+            status="running",
+        )
+        live = self.wr / "live"
+        live.mkdir()
+        (live / "friday.json").write_text(json.dumps({
+            "id": "friday",
+            "role": "builder",
+            "mission": "Different role-level cycle",
+            "phase": "build",
+            "status": "running",
+            "started_at": now_iso(),
+            "last_beat": now_iso(),
+        }), encoding="utf-8")
+        self.assertIsNone(explain_run(self.wr, run["id"])["live"])
 
     def test_discuss_blocks_friday(self) -> None:
         (self.wr / "MODE.md").write_text("mode: discuss\n", encoding="utf-8")
