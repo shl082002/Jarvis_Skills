@@ -203,10 +203,27 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .run-card--running { position: relative; border-color: rgb(76 192 155 / .38); background: radial-gradient(circle at 100% 0%, rgb(76 192 155 / .09), transparent 34%), #101a24; }
 .run-card--running::before { position: absolute; top: -1px; right: 1rem; left: 1rem; height: 2px; border-radius: 999px; background: linear-gradient(90deg, transparent, #4cc09b, transparent); content: ""; animation: active-service-glow 3s ease-in-out infinite; }
 .run-card--failed { border-color: rgb(255 110 121 / .3); background: rgb(255 110 121 / .025); }
-.run-card__signal { display: grid; width: 2rem; height: 2rem; place-items: center; border: 1px solid #2a3a50; border-radius: .55rem; color: #6f8299; background: #111c29; }
-.run-card__signal svg { width: 1rem; height: 1rem; }
-.run-card__signal .role-sigil { width: 1.2rem; height: 1.2rem; }
-.role-sigil--running { animation: sigil-pulse 2.4s ease-in-out infinite; filter: drop-shadow(0 0 4px currentColor); }
+.run-card__signal { display: grid; width: 2.6rem; height: 2.6rem; place-items: center; color: #6f8299; }
+.role-avatar { width: 2.6rem; height: 2.6rem; overflow: visible; color: #6f8eae; filter: drop-shadow(0 5px 10px rgb(0 0 0 / .22)); }
+.role-avatar__frame { stroke: currentColor; stroke-width: .65; }
+.role-avatar__head { fill: #0c151f; stroke: currentColor; stroke-width: .75; opacity: .96; }
+.role-avatar__shoulders { fill: rgb(9 17 26 / .92); stroke: currentColor; stroke-width: .7; }
+.role-avatar__visor { fill: currentColor; opacity: .72; filter: drop-shadow(0 0 3px currentColor); }
+.role-avatar__face-line { fill: none; stroke: currentColor; stroke-width: .7; opacity: .4; }
+.role-avatar__mark { opacity: .28; }
+.role-avatar__scan { fill: none; stroke: #d7f7ff; stroke-width: .55; opacity: 0; }
+.role-avatar__core { fill: currentColor; opacity: .65; }
+.role-avatar--friday { color: #72cfff; }
+.role-avatar--dum-e { color: #e3a869; }
+.role-avatar--happy { color: #67d4a7; }
+.role-avatar--pepper { color: #d99ccb; }
+.role-avatar--edith { color: #a894ff; }
+.role-avatar--jocasta { color: #78b7d9; }
+.role-avatar--u { color: #b4c4d7; }
+.role-avatar--running { animation: avatar-breathe 2.8s ease-in-out infinite; }
+.role-avatar--running .role-avatar__scan { animation: avatar-scan 2.4s ease-in-out infinite; }
+.role-avatar--running .role-avatar__core { animation: avatar-core 1.4s ease-in-out infinite; }
+.role-avatar--large { width: 3.4rem; height: 3.4rem; }
 .run-card--running .run-card__signal, .run-card--queued .run-card__signal { border-color: rgb(76 192 155 / .28); color: #62c9a7; }
 .run-card--failed .run-card__signal { border-color: rgb(255 110 121 / .28); color: #e18b93; }
 .run-card__identity { display: flex; align-items: center; gap: .5rem; }
@@ -246,7 +263,7 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .history-cluster summary { display: flex; cursor: pointer; align-items: center; justify-content: space-between; gap: 1rem; padding: .85rem 1rem; list-style: none; }
 .history-cluster summary::-webkit-details-marker { display: none; }
 .history-cluster__identity { display: flex; align-items: center; gap: .7rem; }
-.history-cluster__identity > .role-sigil { width: 1.45rem; color: #6f8eae; }
+.history-cluster__identity > .role-avatar { width: 2.15rem; height: 2.15rem; }
 .history-cluster__identity strong { display: block; color: #cbd9e8; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; }
 .history-cluster__identity small { display: block; margin-top: .15rem; color: #596a80; font-size: .62rem; }
 .history-cluster__mix { display: flex; align-items: center; gap: .55rem; color: #65768b; font-size: .62rem; text-transform: uppercase; }
@@ -257,6 +274,7 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .fleet-console__backdrop { position: absolute; inset: 0; background: rgb(2 6 12 / .74); backdrop-filter: blur(3px); }
 .fleet-console__panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(42rem, 94vw); overflow-y: auto; border-left: 1px solid #283a50; background: #0b121b; box-shadow: -20px 0 60px rgb(0 0 0 / .38); }
 .fleet-console__panel > header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 1.25rem 1.5rem; border-bottom: 1px solid #203047; background: rgb(11 18 27 / .94); backdrop-filter: blur(14px); }
+.fleet-console__identity { display: flex; align-items: center; gap: .9rem; }
 .fleet-console__panel h2 { margin-top: .2rem; color: #e4eef9; font-size: 1.25rem; font-weight: 550; text-transform: uppercase; }
 .fleet-console__panel header button { border: 1px solid #2b3b50; border-radius: .45rem; padding: .45rem .65rem; color: #8da0b8; font-size: .62rem; text-transform: uppercase; }
 .fleet-console__content { display: grid; gap: 1.25rem; padding: 1.5rem; }
@@ -277,7 +295,9 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .console-timeline strong { color: #87a3bf; font-size: .6rem; text-transform: uppercase; }
 .console-timeline p { margin-top: .2rem; color: #a2b3c6; font-size: .72rem; line-height: 1.45; }
 .console-stop { justify-self: start; border: 1px solid rgb(255 110 121 / .35); border-radius: .5rem; padding: .65rem .85rem; color: #db8a92; font-size: .62rem; letter-spacing: .07em; text-transform: uppercase; }
-@keyframes sigil-pulse { 50% { opacity: .6; transform: scale(.92); } }
+@keyframes avatar-breathe { 0%, 100% { filter: drop-shadow(0 4px 9px rgb(0 0 0 / .25)); } 50% { filter: drop-shadow(0 0 8px currentColor); } }
+@keyframes avatar-scan { 0%, 12% { opacity: 0; transform: translateY(-8px); } 28%, 72% { opacity: .65; } 88%, 100% { opacity: 0; transform: translateY(19px); } }
+@keyframes avatar-core { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
 @keyframes jarvis-breathe { 50% { transform: translate(-50%, -50%) scale(1.12); opacity: .82; } }
 @keyframes jarvis-turn { to { transform: translate(-50%, -50%) rotate(360deg); } }
 @keyframes wordmark-hologram { 0%, 68%, 100% { background-position: 100% 50%; filter: drop-shadow(0 0 7px rgb(105 199 255 / .14)); } 78% { background-position: 0 50%; filter: drop-shadow(0 0 10px rgb(105 199 255 / .3)); } }

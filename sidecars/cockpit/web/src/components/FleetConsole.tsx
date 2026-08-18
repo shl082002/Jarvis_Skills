@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { postJson } from "../lib/api";
 import { ACTIVE_RUN_STATUSES } from "../lib/runGrouping";
 import type { RunExplain } from "../types";
+import { RoleSigil } from "./RoleSigil";
 
 function formatTime(value?: string | null) {
   if (!value) return "Not recorded";
@@ -37,7 +38,7 @@ export function FleetConsole({ runId, onClose }: { runId: string; onClose: () =>
   return <aside className="fleet-console" role="dialog" aria-modal="true" aria-labelledby="fleet-console-title">
     <div className="fleet-console__backdrop" onClick={onClose} aria-hidden="true" />
     <section className="fleet-console__panel">
-      <header><div><p className="eyebrow">Fleet Console</p><h2 id="fleet-console-title">{data?.run.agent_id || "Run details"}</h2></div><button type="button" onClick={onClose} aria-label="Close Fleet Console">Close</button></header>
+      <header><div className="fleet-console__identity">{data ? <RoleSigil agentId={data.run.agent_id} running={active} large /> : null}<div><p className="eyebrow">Fleet Console</p><h2 id="fleet-console-title">{data?.run.agent_id || "Run details"}</h2></div></div><button type="button" onClick={onClose} aria-label="Close Fleet Console">Close</button></header>
       {!data && !error ? <p className="console-state" role="status">Loading observed run data…</p> : null}
       {error ? <p className="console-state console-state--error" role="alert">{error}</p> : null}
       {data ? <div className="fleet-console__content">
