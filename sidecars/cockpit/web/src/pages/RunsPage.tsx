@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { HiOutlineCheckCircle, HiOutlineExclamationTriangle } from "react-icons/hi2";
+import { HiOutlineArrowUp, HiOutlineCheckCircle, HiOutlineExclamationTriangle } from "react-icons/hi2";
 import { FleetConsole } from "../components/FleetConsole";
 import { FleetConsoleEmpty } from "../components/FleetConsoleEmpty";
 import { RunGrid } from "../components/RunGrid";
@@ -12,6 +12,7 @@ export function RunsPage({ state }: { state: CockpitState }) {
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const [selection, setSelection] = useState<{ id: string; opener: HTMLButtonElement | null } | null>(null);
   const [closeRequested, setCloseRequested] = useState(false);
+  const [showBackToTop, setShowBackToTop] = useState(false);
   const filtered = useMemo(() => filterRuns(allRuns, filters), [allRuns, filters]);
   const runs = orderRuns(filtered.runs);
   const active = runs.filter((run) => ACTIVE_RUN_STATUSES.has(run.status));
@@ -25,6 +26,13 @@ export function RunsPage({ state }: { state: CockpitState }) {
   const totalAttention = allRuns.filter((run) => ATTENTION_RUN_STATUSES.has(run.status)).length;
   const hiddenAttention = Math.max(0, totalAttention - attention.length);
   useEffect(() => { if (selection && !visibleRuns.some((run) => run.id === selection.id)) setCloseRequested(true); }, [visibleRuns, selection]);
+  useEffect(() => {
+    const scroller = document.querySelector<HTMLElement>(".mission-scroll");
+    if (!scroller) return;
+    const update = () => setShowBackToTop(scroller.scrollTop > 360);
+    update(); scroller.addEventListener("scroll", update, { passive: true });
+    return () => scroller.removeEventListener("scroll", update);
+  }, []);
   const openRun = (id: string, opener: HTMLButtonElement) => { setCloseRequested(false); setSelection({ id, opener }); };
   const clear = () => { setFilters(DEFAULT_RUN_FILTERS); setHistoryExpanded(false); };
   const updateFilters = (next: RunFilters) => { setFilters(next); setHistoryExpanded(false); };
@@ -46,5 +54,6 @@ export function RunsPage({ state }: { state: CockpitState }) {
       </div>
       {selection ? <FleetConsole runId={selection.id} closeRequested={closeRequested} returnFocus={selection.opener} onClosed={() => { setSelection(null); setCloseRequested(false); }} /> : <FleetConsoleEmpty />}
     </div>
+    <button type="button" className={`runs-back-to-top ${showBackToTop ? "runs-back-to-top--visible" : ""}`} aria-label="Back to top" tabIndex={showBackToTop ? 0 : -1} onClick={() => { const scroller = document.querySelector<HTMLElement>(".mission-scroll"); scroller?.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }}><HiOutlineArrowUp /><span>Top</span></button>
   </div>;
 }
