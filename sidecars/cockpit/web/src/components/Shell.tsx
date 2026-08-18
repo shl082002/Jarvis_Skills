@@ -15,9 +15,11 @@ export function Shell({ state }: { state: CockpitState }) {
   return (
     <div className="flex h-[100dvh] w-[100vw] overflow-hidden bg-[#090d14]">
       <aside className="sidebar" aria-label="Primary navigation">
-        <div className="sidebar__wordmark" title="Jarvis" aria-label="Jarvis">
-          <span className="sidebar__wordmark-text">Jarvis</span>
-          <span className="sidebar__wordmark-scan" aria-hidden="true" />
+        <div className="sidebar__wordmark" title="Jarvis" aria-label="Jarvis" onPointerMove={(event) => {
+          const bounds = event.currentTarget.getBoundingClientRect();
+          event.currentTarget.style.setProperty("--shine-x", `${((event.clientX - bounds.left) / bounds.width) * 100}%`);
+        }} onPointerLeave={(event) => event.currentTarget.style.removeProperty("--shine-x")}>
+          <span className="sidebar__wordmark-text" data-text="Jarvis">Jarvis</span>
         </div>
         <nav className="flex flex-col gap-2">
           {NAV.map((item) => (
