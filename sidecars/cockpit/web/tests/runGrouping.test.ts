@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { groupHistoricalRuns, orderRuns, runTimestamp } from "../src/lib/runGrouping.ts";
+import { filterRuns, groupHistoricalRuns, groupRunsByLocalDate, orderRuns, runTimestamp } from "../src/lib/runGrouping.ts";
 import type { AgentRun } from "../src/types.ts";
 
 const run = (id: string, status: string, agent_id = "friday", times: Partial<AgentRun> = {}): AgentRun => ({ id, status, agent_id, task_id: null, role: "builder", mission: id, phase: "build", report_path: "", started_at: "2026-08-17T08:00:00Z", last_beat_at: "2026-08-17T09:00:00Z", ended_at: null, ...times });
@@ -26,4 +26,25 @@ test("same-agent same-local-date history collapses with status mix while agents 
 
 test("active runs are never collapsed into history", () => {
   assert.equal(groupHistoricalRuns([run("active", "running")]).length, 0);
+});
+
+test("filters compose with AND semantics across time status agent and search without mutation", () => {
+  const source = [run("match", "failed", "edith", { mission: "Audit checkout", ended_at: "2026-08-18T08:00:00" }), run("wrong-agent", "failed", "friday", { mission: "Audit checkout", ended_at: "2026-08-18T08:00:00" }), run("wrong-status", "done", "edith", { mission: "Audit checkout", ended_at: "2026-08-18T08:00:00" })];
+  const before = source.map(({ id }) => id);
+  const result = filterRuns(source, { recent: "24h", status: "failed", agent: "edith", search: "checkout", startDate: "", endDate: "" }, new Date("2026-08-18T12:00:00"));
+  assert.deepEqual(result.runs.map(({ id }) => id), ["match"]);
+  assert.deepEqual(source.map(({ id }) => id), before);
+});
+
+test("custom local dates are inclusive and reversed or invalid dates report errors", () => {
+  const source = [run("start", "done", "friday", { ended_at: "2026-08-17T00:00:00" }), run("end", "done", "friday", { ended_at: "2026-08-18T23:59:59" }), run("outside", "done", "friday", { ended_at: "2026-08-19T00:00:00" })];
+  const base = { recent: "custom" as const, status: "", agent: "", search: "", startDate: "2026-08-17", endDate: "2026-08-18" };
+  assert.deepEqual(filterRuns(source, base).runs.map(({ id }) => id), ["start", "end"]);
+  assert.match(filterRuns(source, { ...base, startDate: "2026-08-19" }).error, /on or before/);
+  assert.match(filterRuns(source, { ...base, startDate: "2026-02-30" }).error, /valid/);
+});
+
+test("date groups use Today Yesterday full dates and unavailable last", () => {
+  const groups = groupRunsByLocalDate([run("old", "done", "friday", { ended_at: "2026-08-15T12:00:00" }), run("none", "done", "friday", { started_at: "", last_beat_at: "" }), run("today", "done", "friday", { ended_at: "2026-08-18T09:00:00" }), run("yesterday", "done", "friday", { ended_at: "2026-08-17T09:00:00" })], new Date("2026-08-18T12:00:00"), "en-US");
+  assert.deepEqual(groups.map(({ label }) => label), ["Today", "Yesterday", "Saturday, August 15, 2026", "Date unavailable"]);
 });

@@ -1,40 +1,46 @@
-import { useState } from "react";
-import { HiOutlineCheckCircle, HiOutlineChevronDown, HiOutlineExclamationTriangle } from "react-icons/hi2";
+import { useEffect, useMemo, useState } from "react";
+import { HiOutlineCheckCircle, HiOutlineExclamationTriangle } from "react-icons/hi2";
 import { FleetConsole } from "../components/FleetConsole";
-import { RoleSigil } from "../components/RoleSigil";
 import { RunGrid } from "../components/RunGrid";
-import { ACTIVE_RUN_STATUSES, ATTENTION_RUN_STATUSES, groupHistoricalRuns, orderRuns } from "../lib/runGrouping";
+import { ACTIVE_RUN_STATUSES, ATTENTION_RUN_STATUSES, filterRuns, groupRunsByLocalDate, orderRuns, type RecentFilter, type RunFilters } from "../lib/runGrouping";
 import type { CockpitState } from "../types";
 
+const DEFAULT_FILTERS: RunFilters = { recent: "7d", status: "", agent: "", search: "", startDate: "", endDate: "" };
+
 export function RunsPage({ state }: { state: CockpitState }) {
-  const [consoleId, setConsoleId] = useState<string | null>(null);
-  const runs = orderRuns(state.runs ?? []);
+  const allRuns = state.runs ?? [];
+  const [filters, setFilters] = useState<RunFilters>(DEFAULT_FILTERS);
+  const [selection, setSelection] = useState<{ id: string; opener: HTMLButtonElement | null } | null>(null);
+  const [closeRequested, setCloseRequested] = useState(false);
+  const filtered = useMemo(() => filterRuns(allRuns, filters), [allRuns, filters]);
+  const runs = orderRuns(filtered.runs);
   const active = runs.filter((run) => ACTIVE_RUN_STATUSES.has(run.status));
   const attention = runs.filter((run) => ATTENTION_RUN_STATUSES.has(run.status));
   const history = runs.filter((run) => !ACTIVE_RUN_STATUSES.has(run.status) && !ATTENTION_RUN_STATUSES.has(run.status));
-  const clusters = groupHistoricalRuns(history);
-  const dates = clusters.reduce<Array<{ date: string; clusters: typeof clusters }>>((groups, cluster) => {
-    const existing = groups.find((group) => group.date === cluster.date);
-    if (existing) existing.clusters.push(cluster);
-    else groups.push({ date: cluster.date, clusters: [cluster] });
-    return groups;
-  }, []);
-  const running = active.filter((run) => run.status === "running").length;
-  const queued = active.filter((run) => run.status === "queued").length;
+  const historyDates = groupRunsByLocalDate(history);
+  const agents = [...new Set(allRuns.map((run) => run.agent_id))].sort();
+  const statuses = [...new Set(allRuns.map((run) => run.status))].sort();
+  const totalAttention = allRuns.filter((run) => ATTENTION_RUN_STATUSES.has(run.status)).length;
+  const hiddenAttention = Math.max(0, totalAttention - attention.length);
+  useEffect(() => { if (selection && !runs.some((run) => run.id === selection.id)) setCloseRequested(true); }, [runs, selection]);
+  const openRun = (id: string, opener: HTMLButtonElement) => { setCloseRequested(false); setSelection({ id, opener }); };
+  const clear = () => setFilters(DEFAULT_FILTERS);
 
-  return <div className="runs-page mx-auto max-w-[96rem] space-y-5 pb-10 sm:space-y-7">
-    {consoleId ? <FleetConsole runId={consoleId} onClose={() => setConsoleId(null)} /> : null}
-    <header className="runs-heading">
-      <div><p className="eyebrow">Fleet operations</p><h1>Runs</h1><p>Observed missions first. Agent-published progress and lifecycle evidence stay attached to each run.</p></div>
-      <div className="runs-summary" aria-label="Run summary"><span className={running ? "runs-summary__active" : ""}><strong>{running}</strong> running</span><span><strong>{queued}</strong> queued</span>{attention.length ? <span className="runs-summary__warn"><strong>{attention.length}</strong> attention</span> : null}</div>
-    </header>
-    <section className="runs-current" aria-labelledby="current-runs">
-      <div className="runs-section-title"><div><p className="eyebrow">Now</p><h2 id="current-runs">Current missions</h2></div>{active.length ? <span>{active.length} active</span> : null}</div>
-      {active.length ? <RunGrid runs={active} onOpen={setConsoleId} /> : <div className="runs-clear"><span><HiOutlineCheckCircle /></span><div><strong>Harness clear</strong><p>No agents are running or waiting to start.</p></div></div>}
+  return <div className="runs-page mx-auto max-w-[80rem] pb-10">
+    <header className="runs-heading"><div><p className="eyebrow">Fleet operations</p><h1>Runs</h1></div><div className="runs-summary" aria-label="Run summary"><span className={active.some((run) => run.status === "running") ? "runs-summary__active" : ""}><strong>{active.filter((run) => run.status === "running").length}</strong> running</span><span><strong>{active.filter((run) => run.status === "queued").length}</strong> queued</span>{totalAttention ? <span className="runs-summary__warn"><strong>{totalAttention}</strong> attention</span> : null}</div></header>
+    <section className="runs-filters" aria-label="Filter runs">
+      <div className="runs-filter-row"><label><span>Recent</span><select value={filters.recent} onChange={(event) => setFilters({ ...filters, recent: event.target.value as RecentFilter })}><option value="24h">24 hours</option><option value="7d">7 days</option><option value="30d">30 days</option><option value="all">All</option><option value="custom">Custom</option></select></label><label><span>Status</span><select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}><option value="">All statuses</option>{statuses.map((status) => <option key={status}>{status}</option>)}</select></label><label><span>Agent</span><select value={filters.agent} onChange={(event) => setFilters({ ...filters, agent: event.target.value })}><option value="">All agents</option>{agents.map((agent) => <option key={agent}>{agent}</option>)}</select></label><label className="runs-filter-search"><span>Search</span><input type="search" value={filters.search} placeholder="Mission, task, run…" onChange={(event) => setFilters({ ...filters, search: event.target.value })} /></label></div>
+      {filters.recent === "custom" ? <div className="runs-custom-dates"><label><span>Start date</span><input type="date" value={filters.startDate} onChange={(event) => setFilters({ ...filters, startDate: event.target.value })} /></label><label><span>End date</span><input type="date" value={filters.endDate} onChange={(event) => setFilters({ ...filters, endDate: event.target.value })} /></label></div> : null}
+      <div className="runs-filter-result"><span>{filtered.error ? "No results" : `${runs.length} of ${allRuns.length} runs`}</span><button type="button" onClick={clear}>Clear filters</button></div>{filtered.error ? <p className="runs-filter-error" role="alert">{filtered.error}</p> : null}{hiddenAttention ? <p className="runs-hidden-attention"><HiOutlineExclamationTriangle /> {hiddenAttention} attention {hiddenAttention === 1 ? "run is" : "runs are"} hidden by filters.</p> : null}
     </section>
-    {attention.length ? <section className="runs-attention" aria-labelledby="attention-runs"><div className="runs-section-title"><div><p className="eyebrow">Attention</p><h2 id="attention-runs"><HiOutlineExclamationTriangle /> Needs review</h2></div><span>{attention.length}</span></div><RunGrid runs={attention} onOpen={setConsoleId} variant="attention" /></section> : null}
-    <section className="run-history" aria-labelledby="run-history"><div className="runs-section-title"><div><p className="eyebrow">Archive</p><h2 id="run-history">History</h2></div><span>{history.length} runs</span></div>
-      {dates.length ? <div className="history-dates">{dates.map((date) => <section key={date.date} className="history-date"><h3>{date.date}</h3><div className="history-groups">{date.clusters.map((cluster) => <details key={cluster.key} className="history-cluster" open={cluster.runs.length === 1}><summary><span className="history-cluster__identity"><RoleSigil agentId={cluster.agentId} /><span><strong>{cluster.agentId}</strong><small>{cluster.runs.length === 1 ? "1 run" : `${cluster.runs.length} runs`}</small></span></span><span className="history-cluster__mix">{Object.entries(cluster.statuses).map(([status, count]) => `${count} ${status}`).join(" · ")}<HiOutlineChevronDown /></span></summary><div className="history-cluster__runs"><RunGrid runs={cluster.runs} onOpen={setConsoleId} variant="history" /></div></details>)}</div></section>)}</div> : <p className="runs-empty">No archived runs.</p>}
-    </section>
+    <div className={`runs-workspace ${selection ? "runs-workspace--selected" : ""}`}>
+      <div className="runs-navigator" aria-label="Run navigator">
+        {active.length ? <section className="runs-current" aria-labelledby="current-runs"><div className="runs-section-title"><div><p className="eyebrow">Now</p><h2 id="current-runs">Current missions</h2></div><span>{active.length}</span></div><RunGrid runs={active} onOpen={openRun} selectedId={selection?.id} /></section> : null}
+        {attention.length ? <section className="runs-attention" aria-labelledby="attention-runs"><div className="runs-section-title"><div><p className="eyebrow">Attention</p><h2 id="attention-runs"><HiOutlineExclamationTriangle /> Needs review</h2></div><span>{attention.length}</span></div><RunGrid runs={attention} onOpen={openRun} selectedId={selection?.id} variant="attention" /></section> : null}
+        {!runs.length && !filtered.error ? <div className="runs-clear"><span><HiOutlineCheckCircle /></span><div><strong>No matching runs</strong><p>Adjust or clear the current filters.</p></div></div> : null}
+        {historyDates.map((group) => <section key={group.key} className="history-date"><h3>{group.label}</h3><RunGrid runs={group.runs} onOpen={openRun} selectedId={selection?.id} variant="history" /></section>)}
+      </div>
+      {selection ? <FleetConsole runId={selection.id} closeRequested={closeRequested} returnFocus={selection.opener} onClosed={() => { setSelection(null); setCloseRequested(false); }} /> : <aside className="fleet-console-empty" aria-label="Fleet Console"><p className="eyebrow">Fleet Console</p><strong>Select a run</strong><span>Observed metadata and agent-published events will appear here.</span></aside>}
+    </div>
   </div>;
 }
