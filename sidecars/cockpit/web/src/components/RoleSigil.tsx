@@ -44,7 +44,15 @@ const PORTRAITS: Record<string, ReactNode> = {
 export function RoleSigil({ agentId, running = false, large = false }: { agentId: string; running?: boolean; large?: boolean }) {
   const gradientId = useId();
   const normalized = agentId.toLowerCase();
-  return <svg className={`role-avatar role-avatar--${normalized} ${running ? "role-avatar--running" : ""} ${large ? "role-avatar--large" : ""}`} viewBox="0 0 48 48" role="img" aria-label={`${agentId} operator avatar`}>
+  const classes = `role-avatar role-avatar--${normalized} ${running ? "role-avatar--running" : ""} ${large ? "role-avatar--large" : ""}`;
+
+  if (normalized === "friday") {
+    return <span className={`${classes} role-avatar--image`} role="img" aria-label={`${agentId} operator avatar`}>
+      <img src="/assets/jarvis/sentinel-idle.gif" alt="" />
+    </span>;
+  }
+
+  return <svg className={classes} viewBox="0 0 48 48" role="img" aria-label={`${agentId} operator avatar`}>
     <defs><linearGradient id={gradientId} x1="8" y1="4" x2="40" y2="44"><stop stopColor="currentColor" stopOpacity=".28"/><stop offset="1" stopColor="currentColor" stopOpacity=".04"/></linearGradient></defs>
     <rect className="role-avatar__frame" x="2" y="2" width="44" height="44" rx="12" fill={`url(#${gradientId})`}/>
     <g className="role-avatar__portrait">{PORTRAITS[normalized] ?? <><circle className="role-avatar__mass" cx="24" cy="25" r="16"/><path className="role-avatar__visor" d="M13 22h22l-3 9H16z"/><path className="role-avatar__line" d="M19 37h10"/></>}</g>
