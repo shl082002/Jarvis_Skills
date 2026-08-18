@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="core" cx="50%" cy="42%" r="58%">
+      <stop offset="0" stop-color="#d8f4ff"/>
+      <stop offset=".25" stop-color="#6bcaff"/>
+      <stop offset=".7" stop-color="#1f6da1"/>
+      <stop offset="1" stop-color="#0b111a"/>
+    </radialGradient>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="2.4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="#0b111a"/>
+  <circle cx="32" cy="32" r="22" fill="none" stroke="#1c3950" stroke-width="2"/>
+  <circle cx="32" cy="32" r="22" fill="none" stroke="#68caff" stroke-width="2" stroke-linecap="round" stroke-dasharray="30 108" filter="url(#glow)">
+    <animateTransform attributeName="transform" type="rotate" from="0 32 32" to="360 32 32" dur="5s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="32" cy="32" r="15" fill="none" stroke="#315c78" stroke-width="1.5" stroke-dasharray="5 5">
+    <animateTransform attributeName="transform" type="rotate" from="360 32 32" to="0 32 32" dur="8s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="32" cy="32" r="8" fill="url(#core)" filter="url(#glow)">
+    <animate attributeName="r" values="7;9;7" dur="2.8s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values=".78;1;.78" dur="2.8s" repeatCount="indefinite"/>
+  </circle>
+  <path d="M32 15v5M49 32h-5M32 49v-5M15 32h5" stroke="#8ed9ff" stroke-width="1.5" stroke-linecap="round" opacity=".72"/>
+  <style>@media (prefers-reduced-motion:reduce){animate,animateTransform{display:none}}</style>
+</svg>
