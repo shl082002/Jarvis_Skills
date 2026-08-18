@@ -130,6 +130,18 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .service-protected { color: #53647a; font-size: .66rem; }
 .service-error { margin-bottom: .8rem; border: 1px solid rgb(255 110 121 / .24); border-radius: .6rem; padding: .7rem .8rem; color: #ff919a; font-size: .72rem; }
 .service-empty { color: #59687d; font-size: .8rem; font-style: italic; }
+.service-archive { margin-top: 1rem; border: 1px solid #1d293a; border-radius: .85rem; background: #0c121b; }
+.service-archive__trigger { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 1rem; padding: .9rem 1rem; color: #708097; text-align: left; transition: background 140ms ease, color 140ms ease; }
+.service-archive__trigger:hover { background: #111a27; color: #9db0c8; }
+.service-archive__trigger > span { display: flex; align-items: center; gap: .7rem; }
+.service-archive__trigger svg { width: 1rem; height: 1rem; flex: none; }
+.service-archive__trigger strong, .service-archive__trigger small { display: block; }
+.service-archive__trigger strong { font-size: .7rem; font-weight: 550; letter-spacing: .08em; text-transform: uppercase; }
+.service-archive__trigger small { margin-top: .15rem; color: #4e5d72; font-size: .62rem; }
+.service-archive__trigger > svg { transition: transform 160ms ease; }
+.service-archive__chevron--open { transform: rotate(180deg); }
+.service-grid--archive { border-top: 1px solid #1d293a; padding: 1rem; }
+.service-grid--archive .service-card { background: #0d141e; }
 @keyframes jarvis-breathe { 50% { transform: translate(-50%, -50%) scale(1.12); opacity: .82; } }
 @keyframes jarvis-turn { to { transform: translate(-50%, -50%) rotate(360deg); } }
 @keyframes wordmark-scan { 0%, 18% { left: -40%; opacity: 0; } 35%, 65% { opacity: 1; } 82%, 100% { left: 102%; opacity: 0; } }
