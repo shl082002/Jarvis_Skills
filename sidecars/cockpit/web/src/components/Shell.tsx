@@ -19,6 +19,14 @@ export function Shell({ state }: { state: CockpitState }) {
           const bounds = event.currentTarget.getBoundingClientRect();
           event.currentTarget.style.setProperty("--shine-x", `${((event.clientX - bounds.left) / bounds.width) * 100}%`);
         }} onPointerLeave={(event) => event.currentTarget.style.removeProperty("--shine-x")}>
+          <svg className="sidebar__wordmark-neural" viewBox="0 0 200 76" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 16H34L48 30H74" />
+            <path d="M0 60H28L43 45H70" />
+            <path d="M200 14H165L151 28H128" />
+            <path d="M200 62H171L154 45H130" />
+            <path d="M20 38H57M143 38H180" />
+            <g><circle cx="34" cy="16" r="2" /><circle cx="48" cy="30" r="1.6" /><circle cx="28" cy="60" r="2" /><circle cx="43" cy="45" r="1.6" /><circle cx="165" cy="14" r="2" /><circle cx="151" cy="28" r="1.6" /><circle cx="171" cy="62" r="2" /><circle cx="154" cy="45" r="1.6" /></g>
+          </svg>
           <span className="sidebar__wordmark-text" data-text="Jarvis">Jarvis</span>
         </div>
         <nav className="sidebar__nav flex flex-col gap-2">
