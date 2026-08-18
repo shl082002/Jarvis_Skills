@@ -3,6 +3,7 @@ import { HiOutlineMinusCircle } from "react-icons/hi2";
 import { postJson } from "../lib/api";
 import { INK } from "../lib/ink";
 import type { ControlTask } from "../types";
+import { SelectMenu } from "./SelectMenu";
 
 export function TaskRow({
   task,
@@ -38,17 +39,7 @@ export function TaskRow({
       {err ? <p className={`mt-[0.4vh] text-[0.65rem] ${INK.wait}`}>{err}</p> : null}
       {canDeploy ? (
       <div className="mt-[0.8vh] flex flex-wrap items-center gap-[0.6vw]">
-        <select
-          value={agent}
-          onChange={(e) => setAgent(e.target.value)}
-          className={`rounded-[0.35rem] border ${INK.line} bg-[#0b0e14] px-[0.6vw] py-[0.4vh] text-[0.65rem] uppercase tracking-wider`}
-        >
-          {options.map((id) => (
-            <option key={id} value={id}>
-              {id}
-            </option>
-          ))}
-        </select>
+        <SelectMenu label="Deploy agent" value={agent} options={options.map((id) => ({ value: id, label: id }))} onChange={setAgent} className="select-menu--deploy" />
         <button
           type="button"
           disabled={busy}
