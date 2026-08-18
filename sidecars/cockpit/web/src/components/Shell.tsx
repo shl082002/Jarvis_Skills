@@ -21,7 +21,7 @@ export function Shell({ state }: { state: CockpitState }) {
         }} onPointerLeave={(event) => event.currentTarget.style.removeProperty("--shine-x")}>
           <span className="sidebar__wordmark-text" data-text="Jarvis">Jarvis</span>
         </div>
-        <nav className="flex flex-col gap-2">
+        <nav className="sidebar__nav flex flex-col gap-2">
           {NAV.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `sidebar__link ${isActive ? "sidebar__link--active" : ""}`}>
               <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />

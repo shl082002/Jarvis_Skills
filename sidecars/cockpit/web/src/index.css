@@ -15,17 +15,18 @@ button:focus-visible, select:focus-visible, a:focus-visible {
   box-shadow: 0 0 0 2px #090d14, 0 0 0 4px #7aa2ff;
 }
 
-.sidebar { width: 4.5rem; flex: none; display: flex; flex-direction: column; gap: 2rem; padding: 1rem 0.65rem; border-right: 1px solid #1c2636; background: #0c111a; }
-.sidebar__wordmark { --shine-x: 50%; position: relative; display: flex; min-height: 2.5rem; align-items: center; justify-content: center; }
+.sidebar { width: 4.5rem; flex: none; display: flex; flex-direction: column; border-right: 1px solid #1c2636; background: #0c111a; }
+.sidebar__wordmark { --shine-x: 50%; position: relative; display: flex; min-height: 4.75rem; flex: none; align-items: center; justify-content: center; border-bottom: 1px solid rgb(28 38 54 / .85); }
 .sidebar__wordmark-text { position: relative; color: #9fcce9; background: linear-gradient(105deg, #627d94 2%, #a6d8f4 30%, #effaff 45%, #73b9e5 57%, #668096 82%); background-size: 240% 100%; background-clip: text; font-size: .68rem; font-weight: 680; letter-spacing: .14em; text-transform: uppercase; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 7px rgb(105 199 255 / .14)); animation: wordmark-hologram 8s cubic-bezier(.45,0,.55,1) infinite; transition: letter-spacing 220ms ease, filter 220ms ease; }
 .sidebar__wordmark-text::after { position: absolute; inset: 0; color: transparent; background: radial-gradient(circle at var(--shine-x) 50%, #f4fcff 0, #86d2ff 12%, transparent 34%); background-clip: text; content: attr(data-text); opacity: 0; text-transform: uppercase; -webkit-background-clip: text; -webkit-text-fill-color: transparent; transition: opacity 180ms ease; }
 .sidebar__wordmark:hover .sidebar__wordmark-text { letter-spacing: .17em; filter: drop-shadow(0 0 10px rgb(105 199 255 / .32)); }
 .sidebar__wordmark:hover .sidebar__wordmark-text::after { opacity: .85; }
+.sidebar__nav { margin-top: 2rem; padding-inline: .65rem; }
 .sidebar__link { display: flex; align-items: center; justify-content: center; gap: .75rem; min-height: 2.75rem; padding: .65rem; border-radius: .6rem; color: #718097; font-size: .78rem; transition: color 160ms ease, background 160ms ease; }
 .sidebar__link span { display: none; }
 .sidebar__link:hover { color: #d9e6f7; background: #111a27; }
 .sidebar__link--active { color: #9bd1ff; background: #152234; }
-.sidebar__harness { margin-top: auto; display: grid; gap: .18rem; border-top: 1px solid #1b2737; padding: .85rem .35rem .1rem; text-align: center; }
+.sidebar__harness { margin: auto .65rem 1rem; display: grid; gap: .18rem; border-top: 1px solid #1b2737; padding: .85rem .35rem .1rem; text-align: center; }
 .sidebar__harness-kicker { color: #46566d; font-size: .52rem; letter-spacing: .14em; text-transform: uppercase; }
 .sidebar__harness-name { color: #74869d; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .57rem; white-space: nowrap; }
 .mission-header { position: sticky; top: 0; z-index: 20; display: flex; min-height: 4.75rem; flex: none; align-items: center; justify-content: space-between; gap: 1rem; padding: .9rem 1rem; border-bottom: 1px solid rgb(28 38 54 / .85); background: rgb(9 13 20 / .88); backdrop-filter: blur(16px); }
@@ -235,7 +236,7 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 @keyframes mode-menu-in { from { transform: translateY(-.3rem) scale(.98); opacity: 0; } }
 @keyframes topology-flow { 50% { transform: translateX(.16rem); opacity: .68; } }
 @keyframes active-service-glow { 50% { opacity: .35; transform: scaleX(.82); } }
-@media (min-width: 768px) { .sidebar { width: 12.5rem; padding: 1.25rem 1rem; } .sidebar__wordmark { min-height: 2.75rem; justify-content: flex-start; padding-inline: .8rem; } .sidebar__wordmark-text { font-size: .86rem; letter-spacing: .16em; } .sidebar__link { justify-content: flex-start; padding-inline: .8rem; } .sidebar__link span { display: inline; } .sidebar__harness { padding: .9rem .75rem .2rem; text-align: left; } .sidebar__harness-kicker { font-size: .56rem; } .sidebar__harness-name { font-size: .64rem; } .mission-header { padding-inline: 1.75rem; } }
+@media (min-width: 768px) { .sidebar { width: 12.5rem; } .sidebar__wordmark { justify-content: flex-start; padding-inline: 1.8rem; } .sidebar__wordmark-text { font-size: .86rem; letter-spacing: .16em; } .sidebar__nav { padding-inline: 1rem; } .sidebar__link { justify-content: flex-start; padding-inline: .8rem; } .sidebar__link span { display: inline; } .sidebar__harness { margin-inline: 1rem; padding: .9rem .75rem .2rem; text-align: left; } .sidebar__harness-kicker { font-size: .56rem; } .sidebar__harness-name { font-size: .64rem; } .mission-header { padding-inline: 1.75rem; } }
 @media (max-width: 1100px) { .service-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .topology-route { grid-template-columns: 1fr; gap: .4rem; } .topology-mesh { grid-template-columns: minmax(0, 1fr) 1.5rem 10rem; } }
 @media (max-width: 720px) { .jarvis-presence { grid-template-columns: 5.5rem 1fr; min-height: 12rem; } .mission-queue, .service-grid { grid-template-columns: 1fr; } .services-heading, .topology-panel__heading, .runs-heading { align-items: flex-start; flex-direction: column; gap: 1rem; } .services-summary, .runs-summary { justify-content: flex-start; } .topology-panel__heading > p { text-align: left; } .topology-mesh { grid-template-columns: 1fr; } .topology-mesh__merge { grid-template-columns: 1fr 1fr; min-height: 1.5rem; transform: rotate(90deg); } .topology-mesh__shared { max-width: 11rem; } .run-card { grid-template-columns: auto minmax(0, 1fr); } .run-card__actions { grid-column: 2; justify-content: flex-start; } .run-card__meta time { width: 100%; margin-left: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
