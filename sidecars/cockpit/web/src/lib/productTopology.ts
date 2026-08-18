@@ -9,7 +9,7 @@ function coreNode(item: ServiceItem | undefined, id: string, label: string, role
 }
 
 function testServicesNode(source: ServiceItem | undefined, id: string): ProductNode {
-  return { id, label: "Test Services", status: "configured", environment: source?.upstream_env || "test", role: "local test plane", endpoint: source?.upstream || "Configured local test plane", detail: source?.upstream_url, synthetic: true };
+  return { id, label: "Configured Test Services", status: "configured", environment: source?.upstream_env || "test", role: "local test plane", endpoint: `${source?.upstream || "Local test plane"} · not observed`, detail: source?.upstream_url, synthetic: true };
 }
 
 function observedEdgeState(left: ServiceItem | undefined, right: ServiceItem | undefined): ProductEdge["state"] {
@@ -23,8 +23,8 @@ export function buildActiveProductRoutes(items: readonly ServiceItem[]): Product
   const byName = new Map(items.map((item) => [item.name, item]));
   const routes: ProductRoute[] = [];
   const b2cWebsite = byName.get("concierge-website"); const b2cServer = byName.get("concierge-proxy");
-  if (b2cWebsite?.status === "up" || b2cServer?.status === "up") routes.push({ id: "b2c", title: "B2C", nodes: [coreNode(b2cWebsite, "concierge-website", "Local Website", "website"), coreNode(b2cServer, "concierge-proxy", "Test Server", "server"), testServicesNode(b2cServer, "concierge-test-services")], edges: [{ id: "b2c-website-server", source: "concierge-website", target: "concierge-proxy", state: observedEdgeState(b2cWebsite, b2cServer) }, { id: "b2c-server-services", source: "concierge-proxy", target: "concierge-test-services", state: configuredEdgeState(b2cServer) }] });
+  if (b2cWebsite?.status === "up" || b2cServer?.status === "up") routes.push({ id: "b2c", title: "B2C · Local", nodes: [coreNode(b2cWebsite, "concierge-website", "Local Website", "website"), coreNode(b2cServer, "concierge-proxy", "Test Server", "server"), testServicesNode(b2cServer, "concierge-test-services")], edges: [{ id: "b2c-website-server", source: "concierge-website", target: "concierge-proxy", state: observedEdgeState(b2cWebsite, b2cServer) }, { id: "b2c-server-services", source: "concierge-proxy", target: "concierge-test-services", state: configuredEdgeState(b2cServer) }] });
   const corporateWebsite = byName.get("corporate-frontend"); const corporateServer = byName.get("corporate-backend");
-  if (corporateWebsite?.status === "up" || corporateServer?.status === "up") routes.push({ id: "corporate", title: "Corporate", nodes: [coreNode(corporateWebsite, "corporate-frontend", "Local Website", "website"), coreNode(corporateServer, "corporate-backend", "Test Server", "server"), testServicesNode(corporateServer, "corporate-test-services")], edges: [{ id: "corporate-website-server", source: "corporate-frontend", target: "corporate-backend", state: observedEdgeState(corporateWebsite, corporateServer) }, { id: "corporate-server-services", source: "corporate-backend", target: "corporate-test-services", state: configuredEdgeState(corporateServer) }] });
+  if (corporateWebsite?.status === "up" || corporateServer?.status === "up") routes.push({ id: "corporate", title: "Corporate · Local", nodes: [coreNode(corporateWebsite, "corporate-frontend", "Local Website", "website"), coreNode(corporateServer, "corporate-backend", "Test Server", "server"), testServicesNode(corporateServer, "corporate-test-services")], edges: [{ id: "corporate-website-server", source: "corporate-frontend", target: "corporate-backend", state: observedEdgeState(corporateWebsite, corporateServer) }, { id: "corporate-server-services", source: "corporate-backend", target: "corporate-test-services", state: configuredEdgeState(corporateServer) }] });
   return routes;
 }

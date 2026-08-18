@@ -14,6 +14,7 @@ test("both routes are deterministic concierge then corporate and unrelated servi
   const source = [service("admin"), service("corporate-backend"), service("concierge-proxy"), service("corporate-frontend"), service("concierge-website"), service("ai-con-cockpit-ui")]; const names = source.map(({ name }) => name);
   const routes = buildActiveProductRoutes(source);
   assert.deepEqual(routes.map(({ id }) => id), ["b2c", "corporate"]);
+  assert.deepEqual(routes.map(({ title }) => title), ["B2C · Local", "Corporate · Local"]);
   assert.equal(routes.flatMap(({ nodes }) => nodes).some(({ id }) => id === "admin" || id.includes("cockpit")), false);
   assert.deepEqual(source.map(({ name }) => name), names);
 });
@@ -40,5 +41,5 @@ test("B2C test services use local test-plane upstream metadata", () => {
   const route = buildActiveProductRoutes([service("concierge-website"), service("concierge-proxy", "up", { upstream: "Hotel APIs", upstream_env: "test", upstream_url: "http://test.example" })])[0];
   assert.deepEqual(route.edges.map(({ state }) => state), ["active", "configured"]);
   const shared = route.nodes.at(-1)!;
-  assert.deepEqual({ label: shared.label, role: shared.role, endpoint: shared.endpoint, status: shared.status, environment: shared.environment, detail: shared.detail, synthetic: shared.synthetic }, { label: "Test Services", role: "local test plane", endpoint: "Hotel APIs", status: "configured", environment: "test", detail: "http://test.example", synthetic: true });
+  assert.deepEqual({ label: shared.label, role: shared.role, endpoint: shared.endpoint, status: shared.status, environment: shared.environment, detail: shared.detail, synthetic: shared.synthetic }, { label: "Configured Test Services", role: "local test plane", endpoint: "Hotel APIs · not observed", status: "configured", environment: "test", detail: "http://test.example", synthetic: true });
 });
