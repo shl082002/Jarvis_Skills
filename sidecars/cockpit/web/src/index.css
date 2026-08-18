@@ -505,27 +505,25 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .jarvis-presence--issue .jarvis-orb__core { animation-duration: 1.25s; }
 .jarvis-presence--issue .jarvis-orb__ring--one { animation-duration: 2.4s; }
 .jarvis-presence--issue .jarvis-orb::after { animation-duration: 1.7s; opacity: .62; }
-.service-glance { max-height: 13.75rem; overflow: hidden; border: 1px solid #1d3043; border-radius: .85rem; padding: .8rem 1rem; background: radial-gradient(circle at 50% 100%, rgb(46 140 188 / .08), transparent 48%), #0b141e; }
+.service-glance { overflow: hidden; border: 1px solid #1d3043; border-radius: .85rem; padding: .7rem .8rem; background: radial-gradient(circle at 50% 100%, rgb(46 140 188 / .08), transparent 48%), #0b141e; }
 .service-glance > header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .service-glance > header h2 { margin-top: .12rem; color: #c8d8e7; font-size: .9rem; font-weight: 550; }
 .service-glance > header a { border: 1px solid #2b4259; border-radius: .4rem; padding: .4rem .6rem; color: #86a9c5; font-size: .58rem; letter-spacing: .07em; text-transform: uppercase; }
-.service-glance__map { position: relative; height: 7.4rem; margin-top: .55rem; pointer-events: none; }
-.service-glance__map > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.service-glance__edge { stroke: #42647d; stroke-width: .65; stroke-dasharray: 2.5 2; vector-effect: non-scaling-stroke; }
-.service-glance__edge--flowing { stroke: #5fc8e9; stroke-dasharray: 3 4; filter: drop-shadow(0 0 2px rgb(95 200 233 / .55)); animation: service-signal 1.5s linear infinite; }
-.service-glance__nodes { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; gap: .55rem; height: 100%; }
-.service-glance__node { min-width: 0; border: 1px solid #284057; border-radius: .55rem; padding: .6rem; background: rgb(12 25 36 / .94); box-shadow: 0 8px 20px rgb(0 0 0 / .18); }
-.service-glance__node strong { display: block; overflow: hidden; color: #abc0d2; font-size: .66rem; text-overflow: ellipsis; white-space: nowrap; }
-.service-glance__node > div { display: flex; flex-wrap: wrap; gap: .25rem .5rem; margin-top: .35rem; color: #657b8f; font-family: ui-monospace, monospace; font-size: .52rem; text-transform: uppercase; }
-.service-glance__node > div span:first-child { color: #8ea5b9; }
-.service-glance__node--blocked { border-color: rgb(255 110 121 / .42); }
-.service-glance__node--up { border-color: rgb(76 192 155 / .34); }
-.service-glance__node--down { opacity: .7; }
-.service-glance__node small { display: block; overflow: hidden; margin-top: .3rem; color: #6a8296; font-size: .5rem; text-overflow: ellipsis; white-space: nowrap; }
-.service-glance__more { margin-top: -.25rem; color: #5b7083; font-size: .58rem; }
-.service-glance__empty { display: grid; height: 6rem; place-items: center; color: #65798c; font-size: .7rem; }
+.product-topology__routes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; margin-top: .45rem; }
+.product-topology__routes--1 { grid-template-columns: minmax(0, 36rem); justify-content: center; }
+.product-route { min-width: 0; overflow: hidden; border: 1px solid rgb(42 67 88 / .62); border-radius: .65rem; background: rgb(8 17 26 / .64); }
+.product-route h3 { position: absolute; z-index: 2; margin: .55rem 0 0 .65rem; color: #8fb3cc; font-size: .62rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+.product-route__graph { width: 100%; height: 11rem; overflow: hidden; pointer-events: none; }
+.product-route__graph .react-flow__node { border: 0; background: transparent; box-shadow: none; }
+.product-route__graph .react-flow__handle { opacity: 0; }
+.product-route__graph .react-flow__edge-path { stroke: #35475e; }
+.product-route__graph .graph-edge--active .react-flow__edge-path { stroke: #69c7ff; filter: drop-shadow(0 0 4px rgb(105 199 255 / .6)); }
+.product-route__graph .graph-edge--configured .react-flow__edge-path { stroke: #a47e3f; stroke-dasharray: 7 6; }
+.product-route__graph .graph-edge--blocked .react-flow__edge-path { stroke: #d79b44; stroke-dasharray: 4 5; }
+.product-route__summary { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+.product-topology__empty { display: grid; min-height: 6.5rem; place-items: center; color: #65798c; font-size: .7rem; }
 @keyframes cognition-orbit { to { transform: rotateX(68deg) rotateZ(348deg); } }
 @keyframes cognition-held-sweep { 0%, 28% { transform: translate(-50%, -50%) rotate(0); } 72%, 100% { transform: translate(-50%, -50%) rotate(175deg); } }
-@keyframes service-signal { to { stroke-dashoffset: -14; } }
-@media (max-width: 600px) { .jarvis-presence.cognition-strip { height: 7.75rem; min-height: 7.75rem; grid-template-columns: 5.25rem minmax(0, 1fr); gap: .65rem; padding: .7rem; } .jarvis-presence.cognition-strip .cognition-strip__orb { width: 5rem; } .jarvis-presence.cognition-strip .cognition-strip__copy { display: grid; grid-template-columns: 1fr; align-content: center; gap: .1rem; } .jarvis-presence.cognition-strip .cognition-strip__copy > p { display: block; font-size: .45rem; } .jarvis-presence.cognition-strip .cognition-strip__copy h2 { font-size: 1rem; } .jarvis-presence.cognition-strip .cognition-strip__copy span { font-size: .62rem; line-height: 1.35; } .service-glance { padding-inline: .65rem; } .service-glance__nodes { gap: .25rem; } .service-glance__node { padding: .42rem .3rem; } .service-glance__node strong { font-size: .55rem; } .service-glance__node > div { display: grid; gap: .1rem; font-size: .45rem; } }
-@media (prefers-reduced-motion: reduce) { .jarvis-presence.cognition-strip *, .jarvis-presence.cognition-strip::after, .service-glance__edge--flowing { animation: none !important; transition: none !important; } .jarvis-presence.cognition-strip .jarvis-orb::after { transform: rotateX(68deg) rotateZ(-12deg) !important; opacity: .38; } .jarvis-presence.cognition-strip .jarvis-orb__ring--one { transform: translate(-50%, -50%) rotate(22deg); } .jarvis-presence.cognition-strip .jarvis-orb__ring--two { transform: translate(-50%, -50%) rotate(-18deg); } }
+@media (max-width: 700px) { .product-topology__routes { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .jarvis-presence.cognition-strip { height: 7.75rem; min-height: 7.75rem; grid-template-columns: 5.25rem minmax(0, 1fr); gap: .65rem; padding: .7rem; } .jarvis-presence.cognition-strip .cognition-strip__orb { width: 5rem; } .jarvis-presence.cognition-strip .cognition-strip__copy { display: grid; grid-template-columns: 1fr; align-content: center; gap: .1rem; } .jarvis-presence.cognition-strip .cognition-strip__copy > p { display: block; font-size: .45rem; } .jarvis-presence.cognition-strip .cognition-strip__copy h2 { font-size: 1rem; } .jarvis-presence.cognition-strip .cognition-strip__copy span { font-size: .62rem; line-height: 1.35; } .service-glance { padding-inline: .55rem; } }
+@media (prefers-reduced-motion: reduce) { .jarvis-presence.cognition-strip *, .jarvis-presence.cognition-strip::after, .product-route__graph * { animation: none !important; transition: none !important; } .jarvis-presence.cognition-strip .jarvis-orb::after { transform: rotateX(68deg) rotateZ(-12deg) !important; opacity: .38; } .jarvis-presence.cognition-strip .jarvis-orb__ring--one { transform: translate(-50%, -50%) rotate(22deg); } .jarvis-presence.cognition-strip .jarvis-orb__ring--two { transform: translate(-50%, -50%) rotate(-18deg); } }
