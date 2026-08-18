@@ -4,6 +4,7 @@ export const ACTIVE_RUN_STATUSES = new Set(["queued", "running", "idle", "waitin
 export const ATTENTION_RUN_STATUSES = new Set(["failed", "unknown"]);
 export type RecentFilter = "24h" | "7d" | "30d" | "all" | "custom";
 export type RunFilters = { recent: RecentFilter; status: string; agent: string; search: string; startDate: string; endDate: string };
+export const DEFAULT_RUN_FILTERS: RunFilters = { recent: "24h", status: "", agent: "", search: "", startDate: "", endDate: "" };
 
 export function runTimestamp(run: AgentRun): string {
   return run.ended_at || run.last_beat_at || run.started_at;
@@ -42,6 +43,12 @@ export function filterRuns(runs: AgentRun[], filters: RunFilters, now = new Date
     const searchable = [run.agent_id, run.role, run.mission, run.phase, run.task_id, run.id, run.status].filter(Boolean).join(" ").toLowerCase();
     return time >= earliest && time <= latest && (!filters.status || run.status === filters.status) && (!filters.agent || run.agent_id === filters.agent) && (!query || searchable.includes(query));
   }), error: "" };
+}
+
+export function defaultHistoryWindow(runs: AgentRun[], filters: RunFilters, expanded: boolean, limit = 8): { runs: AgentRun[]; remaining: number } {
+  const isDefault = filters.recent === DEFAULT_RUN_FILTERS.recent && !filters.status && !filters.agent && !filters.search.trim() && !filters.startDate && !filters.endDate;
+  if (!isDefault || expanded) return { runs: [...runs], remaining: 0 };
+  return { runs: runs.slice(0, limit), remaining: Math.max(0, runs.length - limit) };
 }
 
 export type DateRunGroup = { key: string; label: string; runs: AgentRun[] };
