@@ -59,6 +59,45 @@ def _port_listening(port: str) -> bool:
         sock.close()
 
 
+def _listener(port: str) -> tuple[str, str]:
+    """Return the first listener PID and cwd without probing HTTP."""
+    if not port.isdigit():
+        return "", ""
+    try:
+        pid_result = subprocess.run(
+            ["lsof", "-nP", "-tiTCP:" + port, "-sTCP:LISTEN"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return "", ""
+    pid = next((line.strip() for line in pid_result.stdout.splitlines() if line.strip()), "")
+    if not pid:
+        return "", ""
+    try:
+        cwd_result = subprocess.run(
+            ["lsof", "-a", "-p", pid, "-d", "cwd", "-Fn"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return pid, ""
+    cwd = next((line[1:] for line in cwd_result.stdout.splitlines() if line.startswith("n")), "")
+    return pid, cwd
+
+
+def _expected_dir(workroom: Path, name: str) -> str:
+    raw = _field(workroom, name, "dir")
+    if not raw:
+        return ""
+    path = Path(raw)
+    if not path.is_absolute():
+        path = workroom.parent / path
+    return str(path.resolve())
+
+
 def _run(workroom: Path, args: list[str], timeout: int) -> tuple[int, str]:
     binary = _svc_bin(workroom)
     if not binary.is_file():
@@ -83,15 +122,43 @@ def list_services(workroom: Path, *, tcp_only: bool = False) -> dict:
         return {"items": [], "note": "Nothing registered — greenfield."}
     if tcp_only:
         items = []
+        listener_cache: dict[str, tuple[str, str]] = {}
+        expected = {name: _expected_dir(workroom, name) for name in names}
         for name in names:
             port = _field(workroom, name, "port")
-            up = _port_listening(port) if port else False
-            status = "up" if up else "down"
+            pid, cwd = listener_cache.setdefault(port, _listener(port)) if port else ("", "")
+            own_dir = expected[name]
+            owns_listener = bool(pid and cwd and own_dir and (cwd == own_dir or cwd.startswith(own_dir + os.sep)))
+            if not pid:
+                status = "down"
+            elif owns_listener:
+                status = "up"
+            else:
+                status = "blocked"
+            matches = [
+                (candidate, candidate_dir)
+                for candidate, candidate_dir in expected.items()
+                if candidate_dir and cwd and (cwd == candidate_dir or cwd.startswith(candidate_dir + os.sep))
+            ]
+            owner = name if owns_listener else max(matches, key=lambda match: len(match[1]))[0] if matches else "external process" if pid else ""
+            detail = (
+                f"Owned listener PID {pid} on 127.0.0.1:{port}"
+                if status == "up"
+                else f"Port {port} held by {owner} (PID {pid})"
+                if status == "blocked"
+                else f"No listener on 127.0.0.1:{port}"
+            )
             items.append(
                 {
                     "name": name,
                     "status": status,
-                    "detail": f"{name} {status} :{port} (tcp)",
+                    "detail": detail,
+                    "port": int(port) if port.isdigit() else None,
+                    "pid": int(pid) if pid.isdigit() else None,
+                    "cwd": cwd,
+                    "owner": owner,
+                    "notes": _field(workroom, name, "notes"),
+                    "protected": name.startswith("ai-con-cockpit-"),
                 }
             )
         return {"items": items, "ok": True, "raw": "tcp-only"}
@@ -129,16 +196,17 @@ def control(workroom: Path, name: str, action: str) -> dict:
     if action not in {"up", "down", "restart"}:
         raise ValueError("action must be up, down, or restart")
     port = _field(workroom, name, "port")
-    if action in {"down", "restart"} and port == _board_port():
+    if action in {"down", "restart"} and (port == _board_port() or name.startswith("ai-con-cockpit-")):
         raise ValueError(
             "cannot stop Mission Control from its own face — that kills the board. Use the terminal."
         )
     if action == "up" and port and _port_listening(port):
-        return {
-            "ok": True,
-            "output": f"{name} already listening :{port}",
-            **list_services(workroom, tcp_only=True),
-        }
+        state = list_services(workroom, tcp_only=True)
+        item = next((item for item in state["items"] if item["name"] == name), None)
+        if item and item["status"] == "up":
+            return {"ok": True, "output": f"{name} already owns :{port}", **state}
+        owner = item.get("owner", "another process") if item else "another process"
+        return {**state, "ok": False, "output": f"Cannot start {name}: :{port} is owned by {owner}"}
     timeout = 90 if action != "down" else 30
     code, text = _run(workroom, [action, name], timeout=timeout)
     return {"ok": code == 0, "output": text[:4000], **list_services(workroom, tcp_only=True)}

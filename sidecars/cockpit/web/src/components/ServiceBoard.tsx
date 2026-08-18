@@ -1,60 +1,64 @@
 import { useState } from "react";
+import { HiArrowPath, HiOutlinePlay, HiOutlineStop } from "react-icons/hi2";
 import { postJson } from "../lib/api";
-import { INK } from "../lib/ink";
 import type { ServiceItem } from "../types";
+
+const LABELS: Record<string, string> = {
+  "ai-con-cockpit-api": "Mission Control API", "ai-con-cockpit-ui": "Mission Control UI",
+  "concierge-proxy": "Concierge Proxy", "concierge-agent": "Concierge Agent",
+  "concierge-website": "Concierge Website", "corporate-backend": "Corporate Backend",
+  "corporate-frontend": "Corporate Frontend", "concierge-admin-website": "Concierge Admin",
+  "concierge-individual-app": "Concierge App",
+};
+
+export function serviceLabel(name: string) {
+  return LABELS[name] ?? name.split("-").map((part) => part[0]?.toUpperCase() + part.slice(1)).join(" ");
+}
+
+function statusCopy(status: string) {
+  if (status === "up") return "Active";
+  if (status === "blocked") return "Port occupied";
+  if (status === "listening") return "Needs attention";
+  if (status === "down") return "Sleeping";
+  return "Unknown";
+}
 
 export function ServiceBoard({ items, note }: { items: ServiceItem[]; note?: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState("");
-  if (!items.length) {
-    return <p className={`text-[0.9rem] italic ${INK.dim}`}>{note || "Nothing registered — greenfield."}</p>;
-  }
+  if (!items.length) return <p className="service-empty">{note || "No services registered."}</p>;
+
+  const act = (service: ServiceItem, action: "up" | "down" | "restart") => {
+    setBusy(service.name); setErr("");
+    void postJson(`/api/services/${service.name}`, { action })
+      .then((response: Response) => {
+        if (!response.ok) throw new Error(`Could not ${action} ${serviceLabel(service.name)}.`);
+        window.dispatchEvent(new Event("jarvis-refresh"));
+      })
+      .catch((error: Error) => setErr(error.message))
+      .finally(() => setBusy(null));
+  };
+
   return (
     <div>
-      {err ? <p className={`mb-[0.8vh] text-[0.65rem] ${INK.wait}`}>{err}</p> : null}
-      <ul className="space-y-[0.8vh]">
-        {items.map((svc) => {
-          const isBoard = svc.name === "cockpit";
+      {err ? <p role="alert" className="service-error">{err}</p> : null}
+      <ul className="service-grid">
+        {items.map((service) => {
+          const active = service.status === "up"; const blocked = service.status === "blocked"; const working = busy === service.name;
           return (
-            <li
-              key={svc.name}
-              className={`flex items-center justify-between gap-[1vw] rounded-[0.5rem] border ${INK.line} px-[0.9vw] py-[1vh]`}
-            >
-              <div>
-                <p className="text-[0.9rem] font-medium">{svc.name}</p>
-                <p className={`text-[0.65rem] uppercase tracking-wider ${INK.mute}`}>{svc.status}</p>
+            <li key={service.name} className={`service-card service-card--${service.status}`}>
+              <div className="service-card__head">
+                <span className={`service-status service-status--${service.status}`} aria-hidden="true" />
+                <div className="min-w-0"><h3>{serviceLabel(service.name)}</h3><p>{statusCopy(service.status)}</p></div>
+                <span className="service-port">:{service.port ?? "—"}</span>
               </div>
-              <div className="flex gap-[0.6vw]">
-                <button
-                  type="button"
-                  disabled={busy === svc.name}
-                  onClick={() => {
-                    setBusy(svc.name);
-                    setErr("");
-                    void postJson(`/api/services/${svc.name}`, { action: "up" })
-                      .catch((e: Error) => setErr(e.message))
-                      .finally(() => setBusy(null));
-                  }}
-                  className={`rounded-[0.35rem] border ${INK.line} px-[0.8vw] py-[0.4vh] text-[0.65rem] uppercase tracking-wider ${INK.mute} hover:text-[#e8edf7]`}
-                >
-                  up
-                </button>
-                <button
-                  type="button"
-                  disabled={busy === svc.name || isBoard}
-                  title={isBoard ? "Stopping the board from itself would kill this page" : "Stop"}
-                  onClick={() => {
-                    if (isBoard) return;
-                    setBusy(svc.name);
-                    setErr("");
-                    void postJson(`/api/services/${svc.name}`, { action: "down" })
-                      .catch((e: Error) => setErr(e.message))
-                      .finally(() => setBusy(null));
-                  }}
-                  className={`rounded-[0.35rem] border ${INK.line} px-[0.8vw] py-[0.4vh] text-[0.65rem] uppercase tracking-wider ${INK.mute} hover:text-[#e8edf7] disabled:opacity-40`}
-                >
-                  down
-                </button>
+              <p className="service-detail">{service.detail}</p>
+              <div className="service-meta"><span>{service.pid ? `PID ${service.pid}` : "No process"}</span>{blocked && service.owner ? <span>Owner: {serviceLabel(service.owner)}</span> : null}</div>
+              <div className="service-actions">
+                {service.protected ? <span className="service-protected">Managed outside the board</span> : active ? <>
+                  <button type="button" disabled={working} onClick={() => act(service, "restart")}><HiArrowPath aria-hidden="true" />Restart</button>
+                  <button type="button" disabled={working} onClick={() => act(service, "down")} className="service-actions__stop"><HiOutlineStop aria-hidden="true" />Stop</button>
+                </> : <button type="button" disabled={working || blocked} onClick={() => act(service, "up")}><HiOutlinePlay aria-hidden="true" />{working ? "Starting…" : blocked ? "Port in use" : "Start"}</button>}
               </div>
             </li>
           );
