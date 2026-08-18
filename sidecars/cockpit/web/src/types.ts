@@ -52,6 +52,9 @@ export type AgentRun = {
   ended_at: string | null;
 };
 
+export type RunEvent = { id: number; type: string; payload: { message?: string; level?: string; status?: string; agent_id?: string }; task_id: string | null; run_id: string; created_at: string };
+export type RunExplain = { ok: boolean; run: AgentRun; task: ControlTask | null; live: LiveAgent | null; events: RunEvent[]; report: { path: string; available: boolean } };
+
 export type CockpitState = {
   generated_at: string;
   workroom: string;

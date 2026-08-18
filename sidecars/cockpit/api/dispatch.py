@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from mode import read_mode
-from store import get_task, list_runs, now_iso, upsert_run
+from store import get_run, get_task, list_run_events, list_runs, now_iso, upsert_run
 
 FLEET = {
     "dum-e": ("scout", "scout"),
@@ -137,8 +137,7 @@ def stop_run(workroom: Path, run_id: str) -> dict[str, Any]:
 
 
 def explain_run(workroom: Path, run_id: str) -> dict[str, Any]:
-    runs = {r["id"]: r for r in list_runs(workroom)}
-    run = runs.get(run_id)
+    run = get_run(workroom, run_id)
     if not run:
         raise ValueError("unknown run")
     task = get_task(workroom, run["task_id"]) if run.get("task_id") else None
@@ -150,18 +149,17 @@ def explain_run(workroom: Path, run_id: str) -> dict[str, Any]:
             live = loaded if isinstance(loaded, dict) else None
         except (OSError, json.JSONDecodeError):
             live = None
-    lines = [
-        f"{run.get('agent_id')} is {run.get('status')} on {run.get('task_id') or 'no task'}.",
-        f"Mission: {run.get('mission') or '—'}",
-        f"Phase {run.get('phase') or '—'} · last beat {run.get('last_beat_at') or '—'}.",
-    ]
-    if run.get("report_path"):
-        lines.append(f"Report: {run['report_path']}")
-    else:
-        lines.append("No report yet — Deploy queues work; Jarvis in chat is the hands.")
+    report_path = str(run.get("report_path") or "")
+    report_available = False
+    if report_path:
+        candidate = Path(report_path).expanduser()
+        if not candidate.is_absolute():
+            candidate = workroom / candidate
+        report_available = candidate.is_file()
     return {
         "run": run,
         "task": task,
         "live": live,
-        "summary": " ".join(lines),
+        "events": list_run_events(workroom, run_id),
+        "report": {"path": report_path, "available": report_available},
     }

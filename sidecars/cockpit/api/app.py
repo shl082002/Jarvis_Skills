@@ -22,8 +22,10 @@ from room import room
 from services import control, list_services
 from store import (
     create_task,
+    append_run_log,
     derive_occasion,
     get_task,
+    list_run_events,
     list_runs,
     list_tasks,
     recent_events,
@@ -380,6 +382,11 @@ class DeployIn(BaseModel):
     mission: str = ""
 
 
+class RunLogIn(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    level: str = "progress"
+
+
 @app.post("/api/runs/deploy")
 def runs_deploy(body: DeployIn) -> dict:
     wr = _workroom()
@@ -401,13 +408,30 @@ def runs_stop(run_id: str) -> dict:
     return {"ok": True, **out}
 
 
+@app.post("/api/runs/{run_id}/logs")
+def runs_log(run_id: str, body: RunLogIn) -> dict:
+    try:
+        event = append_run_log(_workroom(), run_id, body.message, body.level)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"ok": True, "event": event}
+
+
+@app.get("/api/runs/{run_id}/events")
+def runs_events(run_id: str) -> dict:
+    try:
+        return {"ok": True, "items": list_run_events(_workroom(), run_id)}
+    except ValueError as exc:
+        raise HTTPException(404 if str(exc) == "unknown run" else 400, str(exc)) from exc
+
+
 @app.get("/api/runs/{run_id}/explain")
 def runs_explain(run_id: str) -> dict:
     wr = _workroom()
     try:
         return {"ok": True, **explain_run(wr, run_id)}
     except ValueError as exc:
-        raise HTTPException(400, str(exc)) from exc
+        raise HTTPException(404 if str(exc) == "unknown run" else 400, str(exc)) from exc
 
 
 WATCH_FILES = {

@@ -23,6 +23,7 @@ RUN_TERMINAL_STATUSES = frozenset({"done", "failed", "stopped"})
 RUN_FRESH_SECONDS = 90
 TASK_ID_RE = re.compile(r"^T-\d+$")
 RUN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._:/-]{0,127}$")
+RUN_LOG_LEVELS = frozenset({"info", "progress", "warning", "error"})
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -244,6 +245,69 @@ def list_runs(workroom: Path, task_id: str | None = None) -> list[dict]:
                 "SELECT * FROM agent_runs ORDER BY last_beat_at DESC"
             ).fetchall()
         return [_project_run(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def get_run(workroom: Path, run_id: str) -> dict | None:
+    conn = connect(workroom)
+    try:
+        row = conn.execute("SELECT * FROM agent_runs WHERE id = ?", (run_id,)).fetchone()
+        return _project_run(row) if row else None
+    finally:
+        conn.close()
+
+
+def list_run_events(workroom: Path, run_id: str, limit: int = 200) -> list[dict]:
+    if not RUN_ID_RE.fullmatch(run_id):
+        raise ValueError("invalid run id")
+    limit = max(1, min(int(limit), 500))
+    conn = connect(workroom)
+    try:
+        if not conn.execute("SELECT 1 FROM agent_runs WHERE id = ?", (run_id,)).fetchone():
+            raise ValueError("unknown run")
+        rows = conn.execute(
+            "SELECT id, type, payload, task_id, run_id, created_at FROM events WHERE run_id = ? ORDER BY id ASC LIMIT ?",
+            (run_id, limit),
+        ).fetchall()
+        out = []
+        for row in rows:
+            item = dict(row)
+            try:
+                item["payload"] = json.loads(item["payload"])
+            except json.JSONDecodeError:
+                item["payload"] = {}
+            out.append(item)
+        return out
+    finally:
+        conn.close()
+
+
+def append_run_log(workroom: Path, run_id: str, message: str, level: str = "progress") -> dict:
+    if not RUN_ID_RE.fullmatch(run_id):
+        raise ValueError("invalid run id")
+    message = message.strip()
+    if not message:
+        raise ValueError("log message required")
+    if len(message) > 2000:
+        raise ValueError("log message must be 2000 characters or fewer")
+    level = level.strip().lower()
+    if level not in RUN_LOG_LEVELS:
+        raise ValueError(f"log level must be one of {sorted(RUN_LOG_LEVELS)}")
+    conn = connect(workroom)
+    try:
+        run = conn.execute("SELECT task_id FROM agent_runs WHERE id = ?", (run_id,)).fetchone()
+        if not run:
+            raise ValueError("unknown run")
+        created_at = now_iso()
+        payload = {"message": message, "level": level}
+        conn.execute(
+            "INSERT INTO events(type, payload, task_id, run_id, created_at) VALUES (?,?,?,?,?)",
+            ("RUN_LOG", json.dumps(payload), run["task_id"], run_id, created_at),
+        )
+        event_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+        conn.commit()
+        return {"id": event_id, "type": "RUN_LOG", "payload": payload, "task_id": run["task_id"], "run_id": run_id, "created_at": created_at}
     finally:
         conn.close()
 

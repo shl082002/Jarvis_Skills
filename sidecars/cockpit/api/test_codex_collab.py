@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from codex_collab import record_codex_event
-from store import create_task, db_path, list_runs, upsert_run
+from store import append_run_log, create_task, db_path, list_run_events, list_runs, upsert_run
 
 
 class CodexCollabTests(unittest.TestCase):
@@ -127,6 +127,38 @@ class CodexCollabTests(unittest.TestCase):
             )
         with self.assertRaisesRegex(ValueError, "run id"):
             self.record("contains spaces")
+
+    def test_agent_can_publish_progress_and_report_without_transcript_inference(self) -> None:
+        report = self.wr / "reports" / "friday.md"
+        report.parent.mkdir()
+        report.write_text("published", encoding="utf-8")
+        run = record_codex_event(
+            self.wr,
+            run_id="collab:published",
+            agent_id="friday",
+            role="builder",
+            mission="Build fleet console",
+            phase="build",
+            status="running",
+            task_id=self.task["id"],
+            progress_log="Structured console wired",
+            report_path="reports/friday.md",
+        )
+        self.assertEqual(run["report_path"], "reports/friday.md")
+        logs = [event for event in list_run_events(self.wr, run["id"]) if event["type"] == "RUN_LOG"]
+        self.assertEqual(logs[0]["payload"], {"message": "Structured console wired", "level": "progress"})
+
+    def test_run_logs_are_validated_and_run_scoped(self) -> None:
+        run = self.record("collab:logs")
+        append_run_log(self.wr, run["id"], "First checkpoint", "info")
+        append_run_log(self.wr, run["id"], "Second checkpoint", "warning")
+        self.assertEqual([event["payload"]["message"] for event in list_run_events(self.wr, run["id"]) if event["type"] == "RUN_LOG"], ["First checkpoint", "Second checkpoint"])
+        with self.assertRaisesRegex(ValueError, "message required"):
+            append_run_log(self.wr, run["id"], "  ")
+        with self.assertRaisesRegex(ValueError, "log level"):
+            append_run_log(self.wr, run["id"], "Nope", "debug")
+        with self.assertRaisesRegex(ValueError, "unknown run"):
+            append_run_log(self.wr, "missing", "Nope")
 
 
 if __name__ == "__main__":

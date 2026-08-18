@@ -6,7 +6,7 @@ import json
 import re
 from pathlib import Path
 
-from store import TASK_ID_RE, get_task, upsert_run
+from store import TASK_ID_RE, append_run_log, get_task, upsert_run
 
 FLEET_ROLES = {
     "dum-e": "scout",
@@ -43,6 +43,8 @@ def record_codex_event(
     phase: str,
     status: str,
     task_id: str | None = None,
+    progress_log: str = "",
+    report_path: str = "",
 ) -> dict:
     """Persist one observed event; a terminal run can never be resurrected."""
     workroom = workroom.resolve()
@@ -72,7 +74,7 @@ def record_codex_event(
             raise ValueError("task id must look like T-12")
         if not get_task(workroom, task_id):
             raise ValueError("unknown task")
-    return upsert_run(
+    run = upsert_run(
         workroom,
         run_id=run_id,
         agent_id=agent_id,
@@ -81,8 +83,12 @@ def record_codex_event(
         mission=mission[:240],
         phase=phase,
         status=status,
+        report_path=report_path.strip()[:400],
         terminal_monotonic=True,
     )
+    if progress_log:
+        append_run_log(workroom, run["id"], progress_log, "progress")
+    return run
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -97,6 +103,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--phase", required=True, choices=sorted(PHASES))
     parser.add_argument("--status", required=True, choices=sorted(STATUSES))
     parser.add_argument("--task-id")
+    parser.add_argument("--progress-log", default="", help="Agent-authored progress entry (never transcript-derived).")
+    parser.add_argument("--report-path", default="", help="Optional published report path.")
     args = parser.parse_args(argv)
     try:
         workroom = args.workroom.resolve() if args.workroom else find_workroom(Path.cwd())
@@ -109,6 +117,8 @@ def main(argv: list[str] | None = None) -> int:
             phase=args.phase,
             status=args.status,
             task_id=args.task_id,
+            progress_log=args.progress_log,
+            report_path=args.report_path,
         )
     except ValueError as exc:
         parser.error(str(exc))
