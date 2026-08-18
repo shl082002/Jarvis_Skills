@@ -16,10 +16,10 @@ def read_mode(workroom: Path) -> str:
         try:
             text = path.read_text(encoding="utf-8")
         except OSError:
-            return "unknown"
+            return "discuss"
     match = MODE_RE.search(text)
     if not match:
-        return "unknown"
+        return "discuss"
     return match.group(1).lower()
 
 

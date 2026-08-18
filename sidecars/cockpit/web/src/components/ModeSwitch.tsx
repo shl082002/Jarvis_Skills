@@ -6,6 +6,7 @@ import { INK } from "../lib/ink";
 const MODES = ["discuss", "plan", "build"] as const;
 
 export function ModeSwitch({ current }: { current: string }) {
+  const selected = MODES.includes(current as (typeof MODES)[number]) ? current : "discuss";
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [open, setOpen] = useState(false);
@@ -29,7 +30,7 @@ export function ModeSwitch({ current }: { current: string }) {
 
   const choose = (mode: string) => {
     setOpen(false);
-    if (mode === current) return;
+    if (mode === selected) return;
     setBusy(true);
     setErr("");
     void postJson("/api/mode", { mode })
@@ -44,12 +45,12 @@ export function ModeSwitch({ current }: { current: string }) {
         className={`mode-control border ${INK.line}`}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`Operating mode: ${current}`}
+        aria-label={`Operating mode: ${selected}`}
         disabled={busy}
         onClick={() => setOpen((value) => !value)}
       >
         <span className="mode-control__signal" aria-hidden="true" />
-        <span className="mode-control__value">{busy ? "Updating" : current}</span>
+        <span className="mode-control__value">{busy ? "Updating" : selected}</span>
         <HiChevronDown className={`mode-control__chevron ${open ? "mode-control__chevron--open" : ""}`} aria-hidden="true" />
       </button>
       {open ? (
@@ -60,12 +61,12 @@ export function ModeSwitch({ current }: { current: string }) {
               key={mode}
               type="button"
               role="option"
-              aria-selected={current === mode}
-              className={`mode-menu__option ${current === mode ? "mode-menu__option--active" : ""}`}
+              aria-selected={selected === mode}
+              className={`mode-menu__option ${selected === mode ? "mode-menu__option--active" : ""}`}
               onClick={() => choose(mode)}
             >
               <span>{mode}</span>
-              {current === mode ? <HiCheck className="h-4 w-4" aria-hidden="true" /> : null}
+              {selected === mode ? <HiCheck className="h-4 w-4" aria-hidden="true" /> : null}
             </button>
           ))}
         </div>

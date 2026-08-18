@@ -11,6 +11,7 @@ from pathlib import Path
 from compat import normalize_pcr_link, tracker_is_legacy_read_only
 from dispatch import deploy_run, explain_run, stop_run, write_principal_reply
 from morning_open import read_morning
+from mode import read_mode
 from store import create_task, derive_occasion, list_tasks, update_task, upsert_run
 from tracker_sync import export_tracker, import_tracker_if_empty
 
@@ -160,6 +161,11 @@ class StoreTests(unittest.TestCase):
         state = read_morning(self.wr)
         self.assertFalse(state["on"])
         self.assertEqual(state["hour"], 6)
+
+    def test_mode_defaults_to_discuss(self) -> None:
+        self.assertEqual(read_mode(self.wr), "discuss")
+        (self.wr / "MODE.md").write_text("invalid\n", encoding="utf-8")
+        self.assertEqual(read_mode(self.wr), "discuss")
 
 
 if __name__ == "__main__":
