@@ -17,6 +17,7 @@ Optional paths, both outside Git and owner-only:
 ```text
 JARVIS_CODEX_SUPERVISOR_TOKEN_FILE=$JARVIS_WORKROOM/run/codex-supervisor.token
 JARVIS_CODEX_SUPERVISOR_STATE_FILE=$JARVIS_WORKROOM/run/codex-supervisor-state.json
+JARVIS_CODEX_SUPERVISOR_EVENT_FILE=$JARVIS_WORKROOM/run/codex-supervisor-events.json
 JARVIS_CODEX_SUPERVISOR_PYTHON=/absolute/path/to/cockpit/venv/bin/python
 ```
 
@@ -46,6 +47,10 @@ the live gate.
 - `POST /v1/interactions/respond` — bearer-token authenticated, typed and idempotent
   JSON-RPC response delivery. A successful transport write is not reported as an
   observed provider acknowledgement.
+- `POST /v1/missions/interrupt` — idempotent interrupt intent; transport success
+  remains unconfirmed until an interrupted `turn/completed` event is observed.
+- `POST /v1/missions/continue` — resumes the materialized bound thread, then starts
+  a new turn while retaining previous/current turn continuity.
 
 Questions and approvals remain disjoint. Question responses use the pinned
 `ToolRequestUserInputResponse` answers-map shape. Approvals accept only the V1
@@ -55,7 +60,10 @@ Board projects `Needs You`, and only `serverRequest/resolved` closes a non-fake
 delivery as resolved.
 
 There is no CORS response and no non-loopback bind option. The production port is
-fixed at `5681`; startup refuses if another process owns it.
+fixed at `5681`; startup refuses if another process owns it. The bounded event feed
+is persisted owner-only so API polling can resume by cursor after a daemon restart.
+Graceful shutdown closes the HTTP socket before process exit and permits immediate
+same-port supervisor rebinding without allowing a second active owner.
 
 ## Registry stanza example
 

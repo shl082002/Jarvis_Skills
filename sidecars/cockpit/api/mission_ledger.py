@@ -225,6 +225,12 @@ CREATE TABLE IF NOT EXISTS mission_outbox (
   updated_at TEXT NOT NULL,
   UNIQUE(mission_id, operation, idempotency_key)
 );
+CREATE TABLE IF NOT EXISTS provider_event_cursors (
+  provider TEXT PRIMARY KEY,
+  connection_epoch TEXT NOT NULL,
+  cursor INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS mission_events_cursor ON mission_events(mission_id, id);
 CREATE INDEX IF NOT EXISTS mission_outbox_ready ON mission_outbox(state, available_at);
 """
@@ -343,7 +349,7 @@ def _apply_transition(conn: sqlite3.Connection, *, mission_id: str, to_state: st
     if to_state not in LEGAL_TRANSITIONS[row["state"]]:
         raise ValueError(f"illegal mission transition {row['state']} -> {to_state}")
     if to_state == "reported" and not conn.execute(
-        "SELECT 1 FROM mission_reports WHERE mission_id=?", (mission_id,)
+        "SELECT 1 FROM mission_reports WHERE mission_id=? AND report_kind='synthesized'", (mission_id,)
     ).fetchone():
         raise ValueError("reported requires a structured report receipt")
     ts = now_iso()
@@ -641,6 +647,29 @@ def record_report(conn: sqlite3.Connection, *, report_id: str, mission_id: str, 
         (report_id, mission_id, report_kind, _json(content), _json(provenance), receipt_id, now_iso()),
     )
     return dict(conn.execute("SELECT * FROM mission_reports WHERE id=?", (report_id,)).fetchone())
+
+
+def list_reports(conn: sqlite3.Connection, mission_id: str) -> list[dict[str, Any]]:
+    return [dict(row) for row in conn.execute(
+        "SELECT * FROM mission_reports WHERE mission_id=? ORDER BY created_at", (mission_id,)
+    )]
+
+
+def provider_cursor(conn: sqlite3.Connection, provider: str) -> dict[str, Any] | None:
+    return _row(conn.execute("SELECT * FROM provider_event_cursors WHERE provider=?", (provider,)).fetchone())
+
+
+def update_provider_cursor(conn: sqlite3.Connection, *, provider: str, connection_epoch: str,
+                           cursor: int) -> dict[str, Any]:
+    conn.execute(
+        """INSERT INTO provider_event_cursors(provider,connection_epoch,cursor,updated_at) VALUES (?,?,?,?)
+           ON CONFLICT(provider) DO UPDATE SET connection_epoch=excluded.connection_epoch,
+           cursor=CASE WHEN provider_event_cursors.connection_epoch=excluded.connection_epoch
+                       THEN MAX(provider_event_cursors.cursor,excluded.cursor) ELSE excluded.cursor END,
+           updated_at=excluded.updated_at""",
+        (provider, connection_epoch, max(0, cursor), now_iso()),
+    )
+    return dict(conn.execute("SELECT * FROM provider_event_cursors WHERE provider=?", (provider,)).fetchone())
 
 
 def reconstruct_missions(conn: sqlite3.Connection) -> list[dict[str, Any]]:

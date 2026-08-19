@@ -15,8 +15,11 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from mission_service import MissionFeatures, configured_mission_service
-from providers.base import ProviderInteractionReceipt, ProviderStartReceipt, ProviderUnavailable
-from providers.codex.daemon import build_server, ensure_token_file, serve
+from providers.base import (
+    ProviderContinuationReceipt, ProviderInteractionReceipt, ProviderInterruptReceipt,
+    ProviderStartReceipt, ProviderUnavailable,
+)
+from providers.codex.daemon import InteractionInbox, build_server, ensure_token_file, serve
 from providers.codex.protocol import PINNED_CODEX_CLI_VERSION, ProtocolCompatibility
 from providers.codex.transport import CodexSupervisorClient, validate_token_file
 from providers.codex.transport import HEALTH_TIMEOUT_SECONDS, SupervisorHealthCache
@@ -52,6 +55,16 @@ class FakeOwnedProvider:
         return ProviderInteractionReceipt(
             provider_request_id=provider_request_id, connection_epoch="transport-test",
             written=True, observed_ack=False, receipt=f"stdio-written:{provider_request_id}",
+        )
+
+    def interrupt_mission(self, *, thread_id: str, turn_id: str,
+                          idempotency_key: str) -> ProviderInterruptReceipt:
+        return ProviderInterruptReceipt(thread_id, turn_id, "transport-test", True, False)
+
+    def continue_mission(self, *, thread_id: str, previous_turn_id: str, objective: str,
+                         idempotency_key: str) -> ProviderContinuationReceipt:
+        return ProviderContinuationReceipt(
+            thread_id, previous_turn_id, "turn-next", "transport-test", True,
         )
 
     def stop(self) -> None:
@@ -198,6 +211,38 @@ class SupervisorTransportTests(unittest.TestCase):
             self.assertEqual(running.client.interactions(after=1)["items"], [])
         finally:
             running.close()
+
+    def test_interrupt_continue_transport_and_event_inbox_survive_restart(self) -> None:
+        running = RunningServer(self.root, FakeOwnedProvider())
+        try:
+            interrupted = running.client.interrupt_mission(
+                thread_id="thread-1", turn_id="turn-1", idempotency_key="interrupt-1",
+            )
+            continued = running.client.continue_mission(
+                thread_id="thread-1", previous_turn_id="turn-1", objective="continue",
+                idempotency_key="continue-1",
+            )
+            self.assertTrue(interrupted.written)
+            self.assertFalse(interrupted.observed_interrupted)
+            self.assertEqual(continued.thread_id, "thread-1")
+            self.assertEqual(continued.turn_id, "turn-next")
+        finally:
+            port = running.port
+            running.close()
+
+        # serve() closes the socket before returning, so an immediate same-port bind succeeds.
+        rebound = build_server(
+            provider=FakeOwnedProvider(), token_file=self.root / "rebind-token",
+            state_file=self.root / "rebind-state", port=port, allow_test_port=True,
+        )
+        rebound.server_close(); rebound.commands.stop()
+
+        event_file = self.root / "events.json"
+        first = InteractionInbox(state_file=event_file)
+        first.observe({"method": "turn/completed", "connection_epoch": "epoch-1", "payload": {}})
+        restored = InteractionInbox(state_file=event_file)
+        self.assertEqual(restored.after(0)["cursor"], 1)
+        self.assertEqual(restored.after(0)["items"][0]["observation"]["method"], "turn/completed")
 
     def test_port_collision_refuses_before_service_start(self) -> None:
         token = self.root / "token"

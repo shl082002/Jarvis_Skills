@@ -16,7 +16,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from providers.base import ProviderInteractionReceipt, ProviderStartReceipt
+from providers.base import (
+    ProviderContinuationReceipt, ProviderInteractionReceipt, ProviderInterruptReceipt,
+    ProviderStartReceipt,
+)
 from providers.codex.supervisor import CodexStdioSupervisor
 from providers.codex.transport import SUPERVISOR_HOST, SUPERVISOR_PORT, validate_token_file
 
@@ -27,28 +30,52 @@ MAX_QUEUE = 32
 class InteractionInbox:
     """Bounded, process-local feed of normalized provider server requests and acknowledgements."""
 
-    def __init__(self, max_items: int = 256) -> None:
+    def __init__(self, max_items: int = 256, state_file: Path | None = None) -> None:
         self.max_items = max_items
+        self.state_file = state_file
         self._items: list[dict[str, Any]] = []
         self._sequence = 0
         self._lock = threading.Lock()
+        if state_file and state_file.exists():
+            if state_file.stat().st_mode & 0o077:
+                raise PermissionError("supervisor event file must not be group/world accessible")
+            stored = json.loads(state_file.read_text(encoding="utf-8"))
+            self._sequence = int(stored.get("cursor") or 0)
+            self._items = list(stored.get("items") or [])[-max_items:]
 
     def observe(self, observation: dict[str, Any]) -> None:
         method = observation.get("method")
         if method not in {
             "item/tool/requestUserInput", "item/commandExecution/requestApproval",
             "item/fileChange/requestApproval", "item/permissions/requestApproval",
-            "serverRequest/resolved",
+            "serverRequest/resolved", "item/agentMessage/delta",
+            "item/commandExecution/outputDelta", "item/fileChange/outputDelta",
+            "item/fileChange/patchUpdated", "thread/tokenUsage/updated",
+            "turn/started", "turn/completed", "error", "warning",
         }:
             return
         with self._lock:
             self._sequence += 1
             self._items.append({"cursor": self._sequence, "observation": observation})
             self._items = self._items[-self.max_items:]
+            self._persist()
 
     def after(self, cursor: int) -> dict[str, Any]:
         with self._lock:
             return {"cursor": self._sequence, "items": [dict(item) for item in self._items if item["cursor"] > cursor]}
+
+    def _persist(self) -> None:
+        if not self.state_file:
+            return
+        self.state_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        temporary = self.state_file.with_suffix(self.state_file.suffix + ".tmp")
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            os.write(descriptor, (json.dumps({"cursor": self._sequence, "items": self._items}, sort_keys=True) + "\n").encode())
+        finally:
+            os.close(descriptor)
+        os.replace(temporary, self.state_file)
+        self.state_file.chmod(0o600)
 
 
 def ensure_token_file(path: Path) -> str:
@@ -131,6 +158,16 @@ class CommandQueue:
                         interaction_kind=payload["interaction_kind"], response=payload["response"],
                         idempotency_key=payload["idempotency_key"],
                     )
+                elif operation == "mission.interrupt":
+                    receipt = self.provider.interrupt_mission(
+                        thread_id=payload["thread_id"], turn_id=payload["turn_id"],
+                        idempotency_key=payload["idempotency_key"],
+                    )
+                elif operation == "mission.continue":
+                    receipt = self.provider.continue_mission(
+                        thread_id=payload["thread_id"], previous_turn_id=payload["previous_turn_id"],
+                        objective=payload["objective"], idempotency_key=payload["idempotency_key"],
+                    )
                 else:
                     raise ValueError("unsupported operation")
                 result = asdict(receipt)
@@ -190,7 +227,9 @@ class CommandQueue:
 
 class SupervisorHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = False
+    # Permit an immediate supervised restart after server_close releases the
+    # listener; an actively bound owner still wins and collision still fails.
+    allow_reuse_address = True
 
     def __init__(self, address: tuple[str, int], handler: type[BaseHTTPRequestHandler], *,
                  token: str, commands: CommandQueue, provider: Any) -> None:
@@ -225,7 +264,13 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, health)
 
     def do_POST(self) -> None:
-        if self.path not in {"/v1/missions/start", "/v1/interactions/respond"}:
+        paths = {
+            "/v1/missions/start": ("mission.start", ("mission_id", "cwd", "objective", "idempotency_key")),
+            "/v1/interactions/respond": ("interaction.respond", ("provider_request_id", "interaction_kind", "idempotency_key")),
+            "/v1/missions/interrupt": ("mission.interrupt", ("thread_id", "turn_id", "idempotency_key")),
+            "/v1/missions/continue": ("mission.continue", ("thread_id", "previous_turn_id", "objective", "idempotency_key")),
+        }
+        if self.path not in paths:
             self._send(404, {"error": "not found"})
             return
         if self.headers.get("Authorization") != f"Bearer {self.server.token}":
@@ -238,12 +283,9 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(payload, dict):
                 raise ValueError("request body must be an object")
-            required = (("mission_id", "cwd", "objective", "idempotency_key")
-                        if self.path == "/v1/missions/start"
-                        else ("provider_request_id", "interaction_kind", "idempotency_key"))
+            operation, required = paths[self.path]
             if any(not isinstance(payload.get(key), str) or not payload[key].strip() for key in required):
                 raise ValueError("required interaction fields are missing")
-            operation = "mission.start" if self.path == "/v1/missions/start" else "interaction.respond"
             if operation == "interaction.respond":
                 if payload["interaction_kind"] not in {"question", "approval"} or not isinstance(payload.get("response"), dict):
                     raise ValueError("interaction kind and response are invalid")
@@ -303,8 +345,9 @@ def run() -> None:
         raise SystemExit("JARVIS_WORKROOM must be an existing absolute directory")
     token_file = Path(os.environ.get("JARVIS_CODEX_SUPERVISOR_TOKEN_FILE", workroom / "run/codex-supervisor.token"))
     state_file = Path(os.environ.get("JARVIS_CODEX_SUPERVISOR_STATE_FILE", workroom / "run/codex-supervisor-state.json"))
+    event_file = Path(os.environ.get("JARVIS_CODEX_SUPERVISOR_EVENT_FILE", workroom / "run/codex-supervisor-events.json"))
     os.environ["JARVIS_CODEX_SUPERVISOR_PROCESS"] = "1"
-    interactions = InteractionInbox()
+    interactions = InteractionInbox(state_file=event_file)
     provider = CodexStdioSupervisor(interactions.observe)
     server = build_server(
         provider=provider, token_file=token_file, state_file=state_file, interactions=interactions

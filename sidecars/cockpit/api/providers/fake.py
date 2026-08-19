@@ -3,15 +3,21 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from providers.base import ProviderInteractionReceipt, ProviderStartReceipt
+from providers.base import (
+    ProviderContinuationReceipt, ProviderInteractionReceipt, ProviderInterruptReceipt,
+    ProviderStartReceipt,
+)
 from providers.codex.protocol import PINNED_CODEX_CLI_VERSION, ProtocolCompatibility
 
 
 class FakeCodexProvider:
-    def __init__(self, *, fail: Exception | None = None) -> None:
+    def __init__(self, *, fail: Exception | None = None, confirm_interrupt: bool = True) -> None:
         self.fail = fail
         self.starts: dict[str, ProviderStartReceipt] = {}
         self.responses: dict[str, ProviderInteractionReceipt] = {}
+        self.confirm_interrupt = confirm_interrupt
+        self.interrupts: dict[str, ProviderInterruptReceipt] = {}
+        self.continuations: dict[str, ProviderContinuationReceipt] = {}
 
     def health(self) -> Mapping[str, Any]:
         return {"state": "ready" if not self.fail else "unavailable", "provider": "codex", "fake": True}
@@ -52,3 +58,22 @@ class FakeCodexProvider:
                 receipt=f"serverRequest/resolved:{provider_request_id}",
             )
         return self.responses[idempotency_key]
+
+    def interrupt_mission(self, *, thread_id: str, turn_id: str,
+                          idempotency_key: str) -> ProviderInterruptReceipt:
+        if self.fail:
+            raise self.fail
+        return self.interrupts.setdefault(idempotency_key, ProviderInterruptReceipt(
+            thread_id=thread_id, turn_id=turn_id, connection_epoch="fake-epoch-1",
+            written=True, observed_interrupted=self.confirm_interrupt,
+        ))
+
+    def continue_mission(self, *, thread_id: str, previous_turn_id: str, objective: str,
+                         idempotency_key: str) -> ProviderContinuationReceipt:
+        if self.fail:
+            raise self.fail
+        return self.continuations.setdefault(idempotency_key, ProviderContinuationReceipt(
+            thread_id=thread_id, previous_turn_id=previous_turn_id,
+            turn_id=f"turn-cont-{len(self.continuations) + 1}", connection_epoch="fake-epoch-1",
+            materialized=True,
+        ))

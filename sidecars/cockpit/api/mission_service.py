@@ -21,15 +21,19 @@ from mission_ledger import (
     get_request,
     enqueue_outbox,
     list_pending_requests,
+    list_reports,
     list_mission_events,
     list_missions,
     list_projects,
     queue_mission_action,
     queue_delivery,
+    provider_cursor,
+    record_report,
     record_provider_event,
     transition_mission,
     transition_delivery,
     transition_request,
+    update_provider_cursor,
     update_outbox,
 )
 from providers.base import MissionProvider, ProviderUnavailable
@@ -64,6 +68,12 @@ class DisabledProvider:
         raise ProviderUnavailable(self.reason)
 
     def respond_interaction(self, **_: Any) -> Any:
+        raise ProviderUnavailable(self.reason)
+
+    def interrupt_mission(self, **_: Any) -> Any:
+        raise ProviderUnavailable(self.reason)
+
+    def continue_mission(self, **_: Any) -> Any:
         raise ProviderUnavailable(self.reason)
 
 
@@ -293,24 +303,31 @@ class MissionService:
             conn.close()
 
     def sync_provider_interactions(self) -> dict[str, int]:
-        """Pull the bounded private feed; durable uniqueness makes replay safe."""
+        """Pull ordered async observations and durably advance a per-epoch cursor."""
         pull = getattr(self.provider, "interactions", None)
         if not self.features.app_server_enabled or not callable(pull):
             return {"observed": 0, "persisted": 0}
-        feed = pull(after=0)
+        feed = pull(after=0)  # Process restart can reset the daemon cursor; dedupe is durable.
         items = feed.get("items") if isinstance(feed, Mapping) else None
         if not isinstance(items, list):
             raise ProviderUnavailable("supervisor interaction feed is invalid")
         observed = persisted = 0
+        conn = self._conn()
+        cursor_state = provider_cursor(conn, "codex")
+        conn.close()
         for item in items:
             normalized = item.get("observation") if isinstance(item, Mapping) else None
             if not isinstance(normalized, Mapping):
+                continue
+            cursor = int(item.get("cursor") or 0)
+            epoch = str(normalized.get("connection_epoch") or "unknown")
+            if cursor_state and cursor_state["connection_epoch"] == epoch and cursor <= cursor_state["cursor"]:
                 continue
             observed += 1
             raw = normalized.get("payload")
             if not isinstance(raw, Mapping):
                 continue
-            method = normalized.get("method")
+            method = str(normalized.get("method") or "")
             params = raw.get("params") if isinstance(raw.get("params"), Mapping) else {}
             conn = self._conn()
             try:
@@ -323,10 +340,14 @@ class MissionService:
                     if binding and provider_request_id:
                         conn.close()
                         self.observe_resolution(binding["mission_id"], provider_request_id)
+                        cursor_conn = self._conn()
+                        update_provider_cursor(cursor_conn, provider="codex", connection_epoch=epoch, cursor=cursor)
+                        cursor_conn.commit(); cursor_conn.close()
+                        cursor_state = {"connection_epoch": epoch, "cursor": cursor}
                         persisted += 1
                         continue
                 binding = conn.execute(
-                    "SELECT mission_id FROM provider_bindings WHERE provider_thread_id=?",
+                    "SELECT id,mission_id FROM provider_bindings WHERE provider_thread_id=?",
                     (normalized.get("thread_id"),),
                 ).fetchone()
             finally:
@@ -335,9 +356,215 @@ class MissionService:
                 except Exception:
                     pass
             if binding:
-                self.observe_request(binding["mission_id"], raw)
+                if method in {
+                    "item/tool/requestUserInput", "item/commandExecution/requestApproval",
+                    "item/fileChange/requestApproval", "item/permissions/requestApproval",
+                }:
+                    self.observe_request(binding["mission_id"], raw)
+                else:
+                    self._observe_async_event(binding["mission_id"], binding["id"], normalized)
                 persisted += 1
+            conn = self._conn()
+            update_provider_cursor(conn, provider="codex", connection_epoch=epoch, cursor=cursor)
+            conn.commit(); conn.close()
+            cursor_state = {"connection_epoch": epoch, "cursor": cursor}
         return {"observed": observed, "persisted": persisted}
+
+    def _observe_async_event(self, mission_id: str, binding_id: str,
+                             observation: Mapping[str, Any]) -> None:
+        method = str(observation.get("method") or observation.get("kind") or "unknown")
+        conn = self._conn()
+        try:
+            record_provider_event(
+                conn, mission_id=mission_id, binding_id=binding_id,
+                source=str(observation.get("source") or "codex-app-server"), event_type=method,
+                dedupe_key=str(observation.get("dedupe_key") or hashlib.sha256(
+                    json.dumps(observation, sort_keys=True, default=str).encode()
+                ).hexdigest()), payload=observation,
+            )
+            mission = get_mission(conn, mission_id)
+            raw = observation.get("payload") if isinstance(observation.get("payload"), Mapping) else {}
+            params = raw.get("params") if isinstance(raw.get("params"), Mapping) else {}
+            turn = params.get("turn") if isinstance(params.get("turn"), Mapping) else {}
+            if mission and mission["state"] not in {"completed", "failed", "cancelled", "reported"}:
+                if method == "turn/started" and mission["state"] == "continuing":
+                    conn.commit()
+                    transition_mission(conn, mission_id=mission_id, to_state="running",
+                                       expected_revision=mission["state_revision"], reason="continuation turn observed", observed=True)
+                    return
+                if method == "turn/completed" and turn.get("status") == "interrupted" and mission["state"] == "interrupting":
+                    conn.commit()
+                    transition_mission(conn, mission_id=mission_id, to_state="interrupted",
+                                       expected_revision=mission["state_revision"], reason="turn interruption observed", observed=True)
+                    return
+                if method == "turn/completed" and turn.get("status") == "completed" and mission["state"] == "running":
+                    conn.commit()
+                    current = transition_mission(conn, mission_id=mission_id, to_state="completing",
+                                                 expected_revision=mission["state_revision"], reason="turn completion observed", observed=True)
+                    transition_mission(conn, mission_id=mission_id, to_state="completed",
+                                       expected_revision=current["state_revision"], reason="provider completion confirmed", observed=True)
+                    return
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def interrupt(self, mission_id: str, *, idempotency_key: str) -> dict[str, Any]:
+        if not self.features.app_server_enabled:
+            raise ProviderUnavailable("App Server controls are disabled")
+        conn = self._conn()
+        try:
+            mission = get_mission(conn, mission_id)
+            if not mission or mission["state"] not in {"running", "needs_input"}:
+                raise ValueError("mission is not interruptible")
+            binding = conn.execute("SELECT * FROM provider_bindings WHERE mission_id=?", (mission_id,)).fetchone()
+            if not binding or not binding["provider_thread_id"] or not binding["current_turn_id"]:
+                raise ValueError("mission has no materialized provider turn")
+            mission, outbox = queue_mission_action(
+                conn, mission_id=mission_id, to_state="interrupt_queued",
+                expected_revision=mission["state_revision"], reason="interrupt requested",
+                operation="mission.interrupt", idempotency_key=idempotency_key,
+                payload={"thread_id": binding["provider_thread_id"], "turn_id": binding["current_turn_id"]},
+            )
+            outbox = update_outbox(conn, outbox_id=outbox["id"], from_state="pending", to_state="leased")
+            conn.commit()
+            mission = transition_mission(conn, mission_id=mission_id, to_state="interrupting",
+                                         expected_revision=mission["state_revision"], reason="interrupt delivered")
+            try:
+                receipt = self.provider.interrupt_mission(
+                    thread_id=binding["provider_thread_id"], turn_id=binding["current_turn_id"],
+                    idempotency_key=idempotency_key,
+                )
+            except Exception as exc:
+                update_outbox(conn, outbox_id=outbox["id"], from_state="leased", to_state="retryable", error=str(exc)[:500])
+                conn.commit()
+                current = get_mission(conn, mission_id)
+                uncertain = transition_mission(conn, mission_id=mission_id, to_state="uncertain",
+                                               expected_revision=current["state_revision"], reason="interrupt outcome unknown")
+                raise ProviderUnavailable(str(exc)) from exc
+            if receipt.observed_interrupted:
+                update_outbox(conn, outbox_id=outbox["id"], from_state="leased", to_state="acknowledged")
+                conn.commit()
+                mission = transition_mission(conn, mission_id=mission_id, to_state="interrupted",
+                                             expected_revision=mission["state_revision"], reason="turn interruption observed", observed=True)
+            else:
+                update_outbox(conn, outbox_id=outbox["id"], from_state="leased", to_state="retryable",
+                              error="interrupt written but observed turn interruption timed out")
+                conn.commit()
+                mission = transition_mission(conn, mission_id=mission_id, to_state="uncertain",
+                                             expected_revision=mission["state_revision"], reason="interrupt confirmation timed out")
+            return self._project(mission)
+        finally:
+            conn.close()
+
+    def continue_mission(self, mission_id: str, *, objective: str, idempotency_key: str) -> dict[str, Any]:
+        if not self.features.app_server_enabled:
+            raise ProviderUnavailable("App Server controls are disabled")
+        conn = self._conn()
+        try:
+            mission = get_mission(conn, mission_id)
+            if not mission or mission["state"] != "interrupted":
+                raise ValueError("only an observed interrupted mission can continue")
+            binding = conn.execute("SELECT * FROM provider_bindings WHERE mission_id=?", (mission_id,)).fetchone()
+            if not binding or not binding["provider_thread_id"] or not binding["current_turn_id"]:
+                raise ValueError("materialized thread continuity is unavailable")
+            mission, outbox = queue_mission_action(
+                conn, mission_id=mission_id, to_state="continue_queued",
+                expected_revision=mission["state_revision"], reason="continuation requested",
+                operation="mission.continue", idempotency_key=idempotency_key,
+                payload={"thread_id": binding["provider_thread_id"], "previous_turn_id": binding["current_turn_id"], "objective": objective},
+            )
+            outbox = update_outbox(conn, outbox_id=outbox["id"], from_state="pending", to_state="leased")
+            conn.commit()
+            mission = transition_mission(conn, mission_id=mission_id, to_state="continuing",
+                                         expected_revision=mission["state_revision"], reason="continuation leased")
+            try:
+                receipt = self.provider.continue_mission(
+                    thread_id=binding["provider_thread_id"], previous_turn_id=binding["current_turn_id"],
+                    objective=objective, idempotency_key=idempotency_key,
+                )
+                if not receipt.materialized or receipt.thread_id != binding["provider_thread_id"]:
+                    raise ProviderUnavailable("provider did not materialize the bound thread")
+            except Exception as exc:
+                update_outbox(conn, outbox_id=outbox["id"], from_state="leased", to_state="retryable", error=str(exc)[:500])
+                conn.commit()
+                current = get_mission(conn, mission_id)
+                transition_mission(conn, mission_id=mission_id, to_state="uncertain",
+                                   expected_revision=current["state_revision"], reason="continuation outcome unknown")
+                raise ProviderUnavailable(str(exc)) from exc
+            conn.execute(
+                """UPDATE provider_bindings SET previous_turn_id=current_turn_id,current_turn_id=?,
+                   connection_epoch=?,connection_state='connected',recovery_state='clean',updated_at=? WHERE id=?""",
+                (receipt.turn_id, receipt.connection_epoch, datetime.now(timezone.utc).isoformat(), binding["id"]),
+            )
+            update_outbox(conn, outbox_id=outbox["id"], from_state="leased", to_state="acknowledged")
+            conn.commit()
+            current = get_mission(conn, mission_id)
+            mission = transition_mission(conn, mission_id=mission_id, to_state="running",
+                                         expected_revision=current["state_revision"], reason="continuation turn acknowledged", observed=True)
+            return self._project(get_mission(conn, mission_id) or mission)
+        finally:
+            conn.close()
+
+    def recover(self) -> dict[str, int]:
+        """Fail closed after API/adapter restart; pending server requests are not replayed."""
+        conn = self._conn()
+        try:
+            active = conn.execute(
+                "SELECT id FROM missions WHERE state NOT IN ('draft','completed','failed','cancelled','reported')"
+            ).fetchall()
+            conn.execute("UPDATE mission_outbox SET state='retryable',lease_owner=NULL,leased_at=NULL,updated_at=? WHERE state='leased'",
+                         (datetime.now(timezone.utc).isoformat(),))
+            for row in active:
+                conn.execute("UPDATE missions SET reconciliation_state='needed' WHERE id=?", (row["id"],))
+                conn.execute("UPDATE provider_bindings SET connection_state='disconnected',recovery_state='needed' WHERE mission_id=?", (row["id"],))
+            conn.commit()
+            return {"active": len(active), "pending_interactions": len(list_pending_requests(conn))}
+        finally:
+            conn.close()
+
+    def publish_report(self, mission_id: str, *, report_kind: str, content: Mapping[str, Any],
+                       provenance: Mapping[str, Any], receipt_id: str) -> dict[str, Any]:
+        if report_kind not in {"worker", "synthesized"}:
+            raise ValueError("report kind must be worker or synthesized")
+        required = {"summary", "outcome", "evidence", "remaining"}
+        if set(content) != required or not isinstance(content.get("evidence"), list):
+            raise ValueError("structured report requires summary, outcome, evidence, and remaining")
+        conn = self._conn()
+        try:
+            if not get_mission(conn, mission_id):
+                raise ValueError("unknown mission")
+            report = record_report(
+                conn, report_id=f"report-{uuid.uuid4()}", mission_id=mission_id,
+                report_kind=report_kind, content=content, provenance=provenance, receipt_id=receipt_id,
+            )
+            conn.commit()
+            mission = get_mission(conn, mission_id)
+            if report_kind == "synthesized" and mission and mission["state"] in {"completed", "failed", "cancelled"}:
+                transition_mission(
+                    conn, mission_id=mission_id, to_state="reported",
+                    expected_revision=mission["state_revision"], reason="synthesized report receipt recorded",
+                )
+            return self._report_projection(report)
+        finally:
+            conn.close()
+
+    def reports(self, mission_id: str) -> dict[str, Any]:
+        conn = self._conn()
+        try:
+            reports = [self._report_projection(item) for item in list_reports(conn, mission_id)]
+            return {"items": reports, "status": "available" if reports else "missing",
+                    "synthesized": next((item for item in reports if item["kind"] == "synthesized"), None)}
+        finally:
+            conn.close()
+
+    @staticmethod
+    def _report_projection(report: Mapping[str, Any]) -> dict[str, Any]:
+        return {"id": report["id"], "mission_id": report["mission_id"], "kind": report["report_kind"],
+                "content": json.loads(report["content"]), "provenance": json.loads(report["provenance"]),
+                "receipt_id": report["receipt_id"], "created_at": report["created_at"]}
 
     def interaction_history(self, mission_id: str) -> list[dict[str, Any]]:
         conn = self._conn()

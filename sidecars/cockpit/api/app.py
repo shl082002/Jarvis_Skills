@@ -197,6 +197,22 @@ class ApprovalDecisionIn(BaseModel):
     idempotency_key: str = Field(min_length=1, max_length=160)
 
 
+class MissionInterruptIn(BaseModel):
+    idempotency_key: str = Field(min_length=1, max_length=160)
+
+
+class MissionContinueIn(BaseModel):
+    objective: str = Field(min_length=1, max_length=4000)
+    idempotency_key: str = Field(min_length=1, max_length=160)
+
+
+class MissionReportIn(BaseModel):
+    kind: str
+    content: dict
+    provenance: dict
+    receipt_id: str = Field(min_length=1, max_length=240)
+
+
 def _missions() -> MissionService:
     return configured_mission_service(_workroom(), features=MissionFeatures.environment())
 
@@ -270,6 +286,44 @@ def approval_decision(request_id: str, body: ApprovalDecisionIn) -> dict:
         )}
     except ProviderUnavailable as exc:
         raise HTTPException(503, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.post("/api/missions/{mission_id}/interrupt")
+def mission_interrupt(mission_id: str, body: MissionInterruptIn) -> dict:
+    try:
+        return {"ok": True, "mission": _missions().interrupt(mission_id, idempotency_key=body.idempotency_key)}
+    except ProviderUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.post("/api/missions/{mission_id}/continue")
+def mission_continue(mission_id: str, body: MissionContinueIn) -> dict:
+    try:
+        return {"ok": True, "mission": _missions().continue_mission(
+            mission_id, objective=body.objective, idempotency_key=body.idempotency_key,
+        )}
+    except ProviderUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.get("/api/missions/{mission_id}/reports")
+def mission_reports(mission_id: str) -> dict:
+    return {"ok": True, **_missions().reports(mission_id)}
+
+
+@app.post("/api/missions/{mission_id}/reports")
+def mission_report(mission_id: str, body: MissionReportIn) -> dict:
+    try:
+        return {"ok": True, "report": _missions().publish_report(
+            mission_id, report_kind=body.kind, content=body.content,
+            provenance=body.provenance, receipt_id=body.receipt_id,
+        )}
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
 
@@ -589,12 +643,13 @@ def runs_explain(run_id: str) -> dict:
     wr = _workroom()
     if run_id.startswith("mission:"):
         mission_id = run_id.removeprefix("mission:")
-        service = MissionService(wr)
+        service = configured_mission_service(wr)
         mission = service.mission(mission_id)
         if not mission:
             raise HTTPException(404, "unknown mission")
         events = service.events(mission_id)
         interactions = service.interaction_history(mission_id)
+        reports = service.reports(mission_id)
         interaction_events = [{
             "id": f"interaction:{item['id']}", "type": f"{item['kind']}.{item['state']}",
             "payload": {"message": (item.get("consequence") or "Jarvis needs your answer"),
@@ -609,8 +664,15 @@ def runs_explain(run_id: str) -> dict:
                     "source": event["source"], "status": event["event_type"],
                 }, "task_id": None, "run_id": run_id, "created_at": event["observed_at"],
             } for event in events] + interaction_events,
-            "report": {"path": "", "available": False}, "source": mission["source"],
-            "actions": {"interrupt": {"available": False, "reason": "Phase 1 Slice 4"}},
+            "report": {"path": "", "available": reports["status"] == "available",
+                       "status": reports["status"], "items": reports["items"],
+                       "synthesized": reports["synthesized"]}, "source": mission["source"],
+            "actions": {
+                "interrupt": {"available": service.features.app_server_enabled and mission["state"] in {"running", "needs_input"},
+                              "reason": "" if service.features.app_server_enabled and mission["state"] in {"running", "needs_input"} else "Provider controls disabled or mission not interruptible"},
+                "continue": {"available": service.features.app_server_enabled and mission["state"] == "interrupted",
+                             "reason": "" if service.features.app_server_enabled and mission["state"] == "interrupted" else "Provider controls disabled or observed interruption required"},
+            },
         }
     try:
         return {"ok": True, **explain_run(wr, run_id)}

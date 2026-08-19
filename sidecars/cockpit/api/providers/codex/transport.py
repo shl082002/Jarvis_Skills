@@ -12,7 +12,10 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Mapping
 
-from providers.base import ProviderInteractionReceipt, ProviderStartReceipt, ProviderUnavailable
+from providers.base import (
+    ProviderContinuationReceipt, ProviderInteractionReceipt, ProviderInterruptReceipt,
+    ProviderStartReceipt, ProviderUnavailable,
+)
 
 SUPERVISOR_HOST = "127.0.0.1"
 SUPERVISOR_PORT = 5681
@@ -179,6 +182,29 @@ class CodexSupervisorClient:
 
     def interactions(self, *, after: int = 0) -> Mapping[str, Any]:
         return self._request("GET", f"/v1/interactions?after={max(0, int(after))}")
+
+    def interrupt_mission(self, *, thread_id: str, turn_id: str,
+                          idempotency_key: str) -> ProviderInterruptReceipt:
+        payload = self._request("POST", "/v1/missions/interrupt", body={
+            "thread_id": thread_id, "turn_id": turn_id, "idempotency_key": idempotency_key,
+        })
+        return ProviderInterruptReceipt(
+            thread_id=str(payload["thread_id"]), turn_id=str(payload["turn_id"]),
+            connection_epoch=str(payload["connection_epoch"]), written=bool(payload["written"]),
+            observed_interrupted=bool(payload.get("observed_interrupted", False)),
+        )
+
+    def continue_mission(self, *, thread_id: str, previous_turn_id: str, objective: str,
+                         idempotency_key: str) -> ProviderContinuationReceipt:
+        payload = self._request("POST", "/v1/missions/continue", body={
+            "thread_id": thread_id, "previous_turn_id": previous_turn_id,
+            "objective": objective, "idempotency_key": idempotency_key,
+        })
+        return ProviderContinuationReceipt(
+            thread_id=str(payload["thread_id"]), previous_turn_id=str(payload["previous_turn_id"]),
+            turn_id=str(payload["turn_id"]), connection_epoch=str(payload["connection_epoch"]),
+            materialized=bool(payload["materialized"]),
+        )
 
     def _request(self, method: str, path: str, *, body: Mapping[str, Any] | None = None,
                  authenticated: bool = True, attempts: int | None = None,

@@ -20,7 +20,10 @@ from .protocol import (
     normalize_observation,
     parse_jsonrpc_line,
 )
-from providers.base import ProviderInteractionReceipt, ProviderStartReceipt
+from providers.base import (
+    ProviderContinuationReceipt, ProviderInteractionReceipt, ProviderInterruptReceipt,
+    ProviderStartReceipt,
+)
 
 
 @dataclass(frozen=True)
@@ -156,6 +159,36 @@ class CodexStdioSupervisor:
         return ProviderInteractionReceipt(
             provider_request_id=provider_request_id, connection_epoch=self._epoch,
             written=True, observed_ack=False, receipt=f"stdio-written:{provider_request_id}",
+        )
+
+    def interrupt_mission(self, *, thread_id: str, turn_id: str,
+                          idempotency_key: str) -> ProviderInterruptReceipt:
+        if self._state != "ready":
+            raise RuntimeError("App Server supervisor is not ready")
+        self.request("turn/interrupt", {"threadId": thread_id, "turnId": turn_id})
+        return ProviderInterruptReceipt(
+            thread_id=thread_id, turn_id=turn_id, connection_epoch=self._epoch,
+            written=True, observed_interrupted=False,
+        )
+
+    def continue_mission(self, *, thread_id: str, previous_turn_id: str, objective: str,
+                         idempotency_key: str) -> ProviderContinuationReceipt:
+        if self._state != "ready":
+            raise RuntimeError("App Server supervisor is not ready")
+        resumed = self.request("thread/resume", {"threadId": thread_id})
+        materialized = (resumed.get("thread") or {}).get("id") == thread_id
+        if not materialized:
+            raise RuntimeError("thread/resume did not materialize the bound thread")
+        result = self.request("turn/start", {
+            "threadId": thread_id, "input": [{"type": "text", "text": objective}],
+            "clientUserMessageId": idempotency_key,
+        })
+        turn_id = (result.get("turn") or {}).get("id")
+        if not isinstance(turn_id, str) or not turn_id:
+            raise RuntimeError("turn/start did not acknowledge a continuation turn")
+        return ProviderContinuationReceipt(
+            thread_id=thread_id, previous_turn_id=previous_turn_id, turn_id=turn_id,
+            connection_epoch=self._epoch, materialized=True,
         )
 
     def _write(self, frame: dict[str, Any]) -> None:
