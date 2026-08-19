@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -54,6 +55,40 @@ class SharedWorkroomWatcherTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNotNone(cockpit_app.shared_watcher)
                 self.assertTrue(cockpit_app.shared_watcher.running)
             self.assertIsNone(cockpit_app.shared_watcher)
+
+    async def test_blocking_snapshot_is_offloaded_from_event_loop(self) -> None:
+        wake = asyncio.Event()
+        published = asyncio.Event()
+        ticker_ran = asyncio.Event()
+
+        async def changes():
+            wake.set()
+            yield {"changed"}
+
+        def blocking_snapshot() -> dict:
+            time.sleep(0.12)
+            return {"ok": True}
+
+        async def publish(_payload: dict) -> None:
+            published.set()
+
+        async def tick() -> None:
+            await wake.wait()
+            await asyncio.sleep(0.01)
+            ticker_ran.set()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            watcher = SharedWorkroomWatcher(
+                Path(tmp), watch_filter=lambda *_: True, snapshot=blocking_snapshot,
+                publish=publish, changes=changes,
+            )
+            await watcher.start()
+            tick_task = asyncio.create_task(tick())
+            await asyncio.wait_for(ticker_ran.wait(), timeout=0.06)
+            self.assertFalse(published.is_set())
+            await asyncio.wait_for(published.wait(), timeout=0.3)
+            await tick_task
+            await watcher.stop()
 
 
 if __name__ == "__main__":

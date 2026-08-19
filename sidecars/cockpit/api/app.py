@@ -1,6 +1,7 @@
 """Cockpit API — Mission Control. Files for doctrine; SQLite for Task/Run."""
 from __future__ import annotations
 
+import asyncio
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -160,7 +161,7 @@ def _mission_run(mission: dict) -> dict:
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "workroom": str(WORKROOM) if WORKROOM else ""}
+    return {"ok": True, "workroom": str(WORKROOM) if WORKROOM else "", "pid": os.getpid()}
 
 
 @app.get("/api/state")
@@ -603,7 +604,7 @@ async def stream(ws: WebSocket) -> None:
         await ws.close(code=1011)
         return
     await room.join(ws)
-    await ws.send_json(compose())
+    await ws.send_json(await asyncio.to_thread(compose))
     try:
         while True:
             await ws.receive_text()

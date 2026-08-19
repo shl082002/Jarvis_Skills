@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -16,6 +17,92 @@ from providers.base import ProviderStartReceipt, ProviderUnavailable
 SUPERVISOR_HOST = "127.0.0.1"
 SUPERVISOR_PORT = 5681
 SUPERVISOR_URL = f"http://{SUPERVISOR_HOST}:{SUPERVISOR_PORT}"
+HEALTH_TIMEOUT_SECONDS = 0.4
+HEALTH_CACHE_SECONDS = 0.75
+
+
+class SupervisorHealthCache:
+    """Short-lived transport truth; stale success is never returned as ready."""
+
+    def __init__(self, *, ttl: float = HEALTH_CACHE_SECONDS) -> None:
+        self.ttl = ttl
+        self._lock = threading.Lock()
+        self._last_attempt_monotonic = 0.0
+        self._last_success_monotonic: float | None = None
+        self._last_success_at: str | None = None
+        self._last_error: str | None = None
+        self._last_error_at: str | None = None
+        self._last_payload: dict[str, Any] | None = None
+
+    def current(self, now: float) -> dict[str, Any] | None:
+        if not self._last_payload or now - self._last_attempt_monotonic > self.ttl:
+            return None
+        return self._decorate(dict(self._last_payload), now, probe_state="cached")
+
+    def probe(self, call: Any) -> dict[str, Any]:
+        now = time.monotonic()
+        current = self.current(now)
+        if current:
+            return current
+        if not self._lock.acquire(blocking=False):
+            return self._unavailable(now, "health probe already in flight", "probing")
+        try:
+            now = time.monotonic()
+            current = self.current(now)
+            if current:
+                return current
+            self._last_attempt_monotonic = now
+            try:
+                payload = call()
+                if not isinstance(payload, dict):
+                    raise ProviderUnavailable("supervisor returned a non-object health response")
+                self._last_success_monotonic = time.monotonic()
+                self._last_success_at = _utc_now()
+                self._last_error = self._last_error_at = None
+                self._last_payload = dict(payload)
+                return self._decorate(dict(payload), time.monotonic(), probe_state="fresh")
+            except Exception as exc:
+                self._last_error = str(exc)
+                self._last_error_at = _utc_now()
+                failure = self._unavailable(time.monotonic(), str(exc), "error")
+                self._last_payload = dict(failure)
+                return failure
+        finally:
+            self._lock.release()
+
+    def _unavailable(self, now: float, error: str, probe_state: str) -> dict[str, Any]:
+        last_known = self._last_payload.get("state") if self._last_payload else None
+        payload = {"state": "unavailable", "reason": error, "probe_state": probe_state}
+        if last_known:
+            payload["last_known_state"] = last_known
+        return self._decorate(payload, now, probe_state=probe_state)
+
+    def _decorate(self, payload: dict[str, Any], now: float, *, probe_state: str) -> dict[str, Any]:
+        payload.update({
+            "probe_state": probe_state,
+            "last_success_at": self._last_success_at,
+            "last_error": self._last_error,
+            "last_error_at": self._last_error_at,
+            "age_seconds": (
+                round(max(0.0, now - self._last_success_monotonic), 3)
+                if self._last_success_monotonic is not None else None
+            ),
+        })
+        return payload
+
+
+def _utc_now() -> str:
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).isoformat()
+
+
+_HEALTH_CACHES: dict[str, SupervisorHealthCache] = {}
+_HEALTH_CACHES_LOCK = threading.Lock()
+
+
+def _shared_health_cache(base_url: str) -> SupervisorHealthCache:
+    with _HEALTH_CACHES_LOCK:
+        return _HEALTH_CACHES.setdefault(base_url, SupervisorHealthCache())
 
 
 def validate_token_file(path: Path) -> str:
@@ -41,7 +128,8 @@ class CodexSupervisorClient:
     """Provider client. It cannot import or spawn CodexStdioSupervisor."""
 
     def __init__(self, *, token_file: Path, base_url: str = SUPERVISOR_URL,
-                 attempts: int = 2, timeout: float = 25.0, allow_test_port: bool = False) -> None:
+                 attempts: int = 2, timeout: float = 25.0, allow_test_port: bool = False,
+                 health_cache: SupervisorHealthCache | None = None) -> None:
         parsed = urllib.parse.urlparse(base_url)
         valid_port = parsed.port == SUPERVISOR_PORT or (allow_test_port and isinstance(parsed.port, int))
         if parsed.scheme != "http" or parsed.hostname != SUPERVISOR_HOST or not valid_port:
@@ -50,12 +138,12 @@ class CodexSupervisorClient:
         self.base_url = base_url.rstrip("/")
         self.attempts = max(1, min(int(attempts), 3))
         self.timeout = timeout
+        self.health_cache = health_cache or _shared_health_cache(self.base_url)
 
     def health(self) -> Mapping[str, Any]:
-        try:
-            return self._request("GET", "/health", authenticated=False)
-        except ProviderUnavailable as exc:
-            return {"state": "unavailable", "reason": str(exc)}
+        return self.health_cache.probe(lambda: self._request(
+            "GET", "/health", authenticated=False, attempts=1, timeout=HEALTH_TIMEOUT_SECONDS
+        ))
 
     def start_mission(self, *, mission_id: str, cwd: str, objective: str,
                       idempotency_key: str) -> ProviderStartReceipt:
@@ -75,16 +163,19 @@ class CodexSupervisorClient:
             raise ProviderUnavailable("supervisor returned an invalid start receipt") from exc
 
     def _request(self, method: str, path: str, *, body: Mapping[str, Any] | None = None,
-                 authenticated: bool = True) -> dict[str, Any]:
+                 authenticated: bool = True, attempts: int | None = None,
+                 timeout: float | None = None) -> dict[str, Any]:
         data = json.dumps(body, separators=(",", ":")).encode() if body is not None else None
         headers = {"Content-Type": "application/json"}
         if authenticated:
             headers["Authorization"] = f"Bearer {validate_token_file(self.token_file)}"
         request = urllib.request.Request(self.base_url + path, data=data, headers=headers, method=method)
         last: Exception | None = None
-        for attempt in range(self.attempts):
+        request_attempts = self.attempts if attempts is None else max(1, min(int(attempts), 3))
+        request_timeout = self.timeout if timeout is None else timeout
+        for attempt in range(request_attempts):
             try:
-                with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                with urllib.request.urlopen(request, timeout=request_timeout) as response:
                     payload = json.loads(response.read().decode("utf-8"))
                     if not isinstance(payload, dict):
                         raise ProviderUnavailable("supervisor returned a non-object response")
@@ -102,6 +193,6 @@ class CodexSupervisorClient:
                 last = ProviderUnavailable(detail)
             except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
                 last = exc
-            if attempt + 1 < self.attempts:
+            if attempt + 1 < request_attempts:
                 time.sleep(0.05 * (attempt + 1))
-        raise ProviderUnavailable(f"supervisor unavailable after {self.attempts} attempts: {last}")
+        raise ProviderUnavailable(f"supervisor unavailable after {request_attempts} attempts: {last}")

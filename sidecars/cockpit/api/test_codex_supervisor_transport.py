@@ -19,6 +19,7 @@ from providers.base import ProviderStartReceipt, ProviderUnavailable
 from providers.codex.daemon import build_server, ensure_token_file, serve
 from providers.codex.protocol import PINNED_CODEX_CLI_VERSION, ProtocolCompatibility
 from providers.codex.transport import CodexSupervisorClient, validate_token_file
+from providers.codex.transport import HEALTH_TIMEOUT_SECONDS, SupervisorHealthCache
 
 
 class FakeOwnedProvider:
@@ -186,9 +187,42 @@ class SupervisorTransportTests(unittest.TestCase):
         client = CodexSupervisorClient(token_file=token_path, attempts=2)
         with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("connection refused")) as opened:
             health = client.health()
-        self.assertEqual(opened.call_count, 2)
+        self.assertEqual(opened.call_count, 1)
         self.assertEqual(health["state"], "unavailable")
-        self.assertIn("2 attempts", health["reason"])
+        self.assertIn("1 attempts", health["reason"])
+        self.assertIsNotNone(health["last_error"])
+
+    def test_health_probe_uses_subsecond_budget_and_cache_never_fakes_ready_after_error(self) -> None:
+        token_path = self.root / "token"
+        ensure_token_file(token_path)
+        cache = SupervisorHealthCache(ttl=60)
+        client = CodexSupervisorClient(token_file=token_path, health_cache=cache)
+
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *_): return False
+            def read(self): return b'{"state":"ready"}'
+
+        with patch("urllib.request.urlopen", return_value=Response()) as opened:
+            first = client.health()
+            second = client.health()
+        self.assertEqual(first["state"], "ready")
+        self.assertEqual(second["probe_state"], "cached")
+        self.assertEqual(opened.call_count, 1)
+        self.assertEqual(opened.call_args.kwargs["timeout"], HEALTH_TIMEOUT_SECONDS)
+        self.assertIsNotNone(first["last_success_at"])
+
+        failing = CodexSupervisorClient(
+            token_file=token_path, health_cache=SupervisorHealthCache(ttl=0)
+        )
+        with patch("urllib.request.urlopen", side_effect=[Response(), urllib.error.URLError("stalled")]):
+            good = failing.health()
+            bad = failing.health()
+        self.assertEqual(good["state"], "ready")
+        self.assertEqual(bad["state"], "unavailable")
+        self.assertEqual(bad["last_known_state"], "ready")
+        self.assertIsNotNone(bad["last_success_at"])
+        self.assertIn("stalled", bad["last_error"])
 
     def test_api_configuration_selects_client_without_spawning_child(self) -> None:
         workroom = self.root / ".jarvis"

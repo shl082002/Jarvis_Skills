@@ -33,7 +33,9 @@ class SharedWorkroomWatcher:
             from watchfiles import awatch
             stream = awatch(self.root, recursive=True, watch_filter=self.watch_filter)
         async for _ in stream:
-            await self.publish(self.snapshot())
+            # compose() performs filesystem/SQLite and optional loopback health I/O.
+            # Never execute that synchronous work on the ASGI event loop.
+            await self.publish(await asyncio.to_thread(self.snapshot))
 
     async def stop(self) -> None:
         task, self._task = self._task, None
