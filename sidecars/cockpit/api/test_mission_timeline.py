@@ -30,7 +30,7 @@ class MissionTimelineTests(unittest.TestCase):
         self.assertEqual(result["timeline"][0]["payload"]["message"], "Hello")
         self.assertEqual(result["provider_trace"]["items"], raw)
 
-    def test_commands_aggregate_by_item_with_command_result_and_exit_truth(self) -> None:
+    def test_commands_keep_command_and_exit_truth_while_stdout_stays_in_trace(self) -> None:
         raw = [
             event(1, "item/started", item="cmd-1", params={"item": {"type": "commandExecution", "command": "npm test"}}),
             event(2, "item/commandExecution/outputDelta", item="cmd-1", params={"delta": "12 passed"}),
@@ -40,8 +40,15 @@ class MissionTimelineTests(unittest.TestCase):
         timeline = project_timeline(raw, run_id="mission:M-1")["timeline"]
         commands = [item for item in timeline if item["type"] == "command"]
         self.assertEqual(len(commands), 2)
-        self.assertIn("npm test · exit 0 · 12 passed", commands[0]["payload"]["message"])
+        self.assertEqual(commands[0]["payload"]["message"], "npm test · exit 0")
+        self.assertNotIn("12 passed", commands[0]["payload"]["message"])
         self.assertIn("git status", commands[1]["payload"]["message"])
+
+    def test_output_only_command_is_a_compact_milestone(self) -> None:
+        raw = [event(1, "item/commandExecution/outputDelta", item="cmd-1", params={"delta": "very noisy output"})]
+        result = project_timeline(raw, run_id="mission:M-1")
+        self.assertEqual(result["timeline"][0]["payload"]["message"], "Command executed")
+        self.assertEqual(result["provider_trace"]["items"], raw)
 
     def test_order_dedupe_errors_questions_files_completion_and_reports_remain_prominent(self) -> None:
         raw = [

@@ -6,6 +6,7 @@ from typing import Any, Mapping
 
 TRACE_LIMIT = 300
 TEXT_LIMIT = 2400
+COMMAND_LIMIT = 180
 
 
 def _params(event: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -102,9 +103,10 @@ def project_timeline(events: list[dict[str, Any]], *, run_id: str,
         if text:
             human.append(projected(group["event"], "message", text))
     for item_id, group in commands.items():
-        command = group["command"] or "Command"
-        output = _clip("".join(group["parts"]), 1200)
-        suffix = " · ".join(part for part in (group["status"], output) if part)
+        command = _clip(group["command"], COMMAND_LIMIT) if group["command"] else "Command executed"
+        # Provider stdout is evidence, not a human milestone. It remains intact
+        # in provider_trace and must never flood the default mission timeline.
+        suffix = group["status"]
         human.append(projected(group["event"], "command", f"{command}{' · ' + suffix if suffix else ''}"))
 
     for interaction in interactions or []:
