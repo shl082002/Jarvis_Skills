@@ -56,7 +56,8 @@ export type AgentRun = {
 };
 
 export type RunEvent = { id: number; type: string; payload: { message?: string; level?: string; status?: string; agent_id?: string; source?: string }; task_id: string | null; run_id: string; created_at: string };
-export type RunExplain = { ok: boolean; run: AgentRun; task: ControlTask | null; live: LiveAgent | null; events: RunEvent[]; report: { path: string; available: boolean }; source?: string; actions?: { interrupt?: { available: boolean; reason: string } } };
+export type StructuredReport = { id: string; mission_id: string; kind: "worker" | "synthesized"; content: { summary: string; outcome: string; evidence: string[]; remaining: string }; provenance: Record<string, unknown>; receipt_id: string; created_at: string };
+export type RunExplain = { ok: boolean; run: AgentRun; task: ControlTask | null; live: LiveAgent | null; events: RunEvent[]; report: { path: string; available: boolean; status?: "available" | "missing"; items?: StructuredReport[]; synthesized?: StructuredReport | null }; source?: string; actions?: { interrupt?: { available: boolean; reason: string }; continue?: { available: boolean; reason: string } } };
 
 export type MissionProjection = {
   id: string; schema_version: number; project_id: string; title: string; objective: string;
