@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from mission_ledger import bind_provider, get_mission, transition_mission
+from mission_ledger import bind_provider, get_mission, transition_mission, update_provider_cursor
 from mission_service import MissionFeatures, MissionService
 from providers.fake import FakeCodexProvider
 
@@ -13,9 +13,15 @@ class EventFakeProvider(FakeCodexProvider):
     def __init__(self, **kwargs) -> None:
         super().__init__(**kwargs)
         self.feed: list[dict] = []
+        self.after_calls: list[int] = []
 
     def interactions(self, *, after: int = 0) -> dict:
-        return {"cursor": len(self.feed), "items": [item for item in self.feed if item["cursor"] > after]}
+        self.after_calls.append(after)
+        return {"cursor": self.feed[-1]["cursor"] if self.feed else 0, "oldest_cursor": self.feed[0]["cursor"] if self.feed else 1,
+                "connection_epoch": "epoch-1", "items": [item for item in self.feed if item["cursor"] > after]}
+
+    def health(self) -> dict:
+        return {"state": "ready", "provider": "codex", "connection_epoch": "epoch-1"}
 
 
 class MissionRecoveryTests(unittest.TestCase):
@@ -87,6 +93,7 @@ class MissionRecoveryTests(unittest.TestCase):
         second = self.service.sync_provider_interactions()
         self.assertEqual(first, {"observed": 3, "persisted": 3})
         self.assertEqual(second, {"observed": 0, "persisted": 0})
+        self.assertEqual(self.provider.after_calls, [0, 3])
         events = [event for event in self.service.events(self.mission_id) if event["source"] == "codex-app-server"]
         self.assertEqual([event["event_type"] for event in events], [
             "item/agentMessage/delta", "thread/tokenUsage/updated", "turn/completed",
@@ -129,6 +136,32 @@ class MissionRecoveryTests(unittest.TestCase):
                                    expected_revision=terminal["state_revision"], reason="late event")
             finally:
                 conn.close()
+
+    def test_true_overflow_does_not_advance_cursor_or_poison_terminal_binding(self) -> None:
+        terminal = self.service.create_draft(title="Terminal", objective="Already done", worker_id="dum-e",
+                                             idempotency_key="terminal")
+        conn = self.service._conn()
+        conn.execute("UPDATE missions SET state='completed',terminal_at=updated_at WHERE id=?", (terminal["id"],))
+        bind_provider(conn, binding_id="binding-terminal", mission_id=terminal["id"], provider="codex",
+                      protocol_version="0.148.0-alpha.9", provider_thread_id="thread-terminal",
+                      current_turn_id="turn-terminal", connection_state="connected", recovery_state="clean",
+                      connection_epoch="epoch-1")
+        update_provider_cursor(conn, provider="codex", connection_epoch="epoch-1", cursor=50,
+                               oldest_cursor=1)
+        conn.commit(); conn.close()
+        self.provider.feed = [self.event(101, "warning", {"message": "retained evidence"})]
+        self.service.sync_provider_interactions()
+        conn = self.service._conn()
+        cursor = conn.execute("SELECT cursor,gap_detected FROM provider_event_cursors WHERE provider='codex'").fetchone()
+        active_binding = conn.execute("SELECT recovery_state,connection_state FROM provider_bindings WHERE mission_id=?",
+                                      (self.mission_id,)).fetchone()
+        terminal_binding = conn.execute("SELECT recovery_state FROM provider_bindings WHERE mission_id=?",
+                                        (terminal["id"],)).fetchone()
+        conn.close()
+        self.assertEqual(tuple(cursor), (50, 1))
+        self.assertEqual(tuple(active_binding), ("needed", "connected"))
+        self.assertEqual(terminal_binding[0], "clean")
+        self.assertEqual(self.service.mission(terminal["id"])["state"], "completed")
 
     def test_structured_reports_require_provenance_receipt_and_synthesis(self) -> None:
         self.assertEqual(self.service.reports(self.mission_id)["status"], "missing")

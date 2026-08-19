@@ -30,7 +30,7 @@ MAX_QUEUE = 32
 class InteractionInbox:
     """Bounded, process-local feed of normalized provider server requests and acknowledgements."""
 
-    def __init__(self, max_items: int = 256, state_file: Path | None = None) -> None:
+    def __init__(self, max_items: int = 4096, state_file: Path | None = None) -> None:
         self.max_items = max_items
         self.state_file = state_file
         self._items: list[dict[str, Any]] = []

@@ -21,7 +21,8 @@ class FakeCodexProvider:
         self.start_contracts: dict[str, dict[str, str]] = {}
 
     def health(self) -> Mapping[str, Any]:
-        return {"state": "ready" if not self.fail else "unavailable", "provider": "codex", "fake": True}
+        return {"state": "ready" if not self.fail else "unavailable", "provider": "codex", "fake": True,
+                "connection_epoch": "fake-epoch-1"}
 
     def start_mission(self, *, mission_id: str, cwd: str, objective: str,
                       idempotency_key: str, persona_prompt: str = "",

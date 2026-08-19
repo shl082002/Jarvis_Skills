@@ -337,28 +337,34 @@ class MissionService:
         pull = getattr(self.provider, "interactions", None)
         if not self.features.app_server_enabled or not callable(pull):
             return {"observed": 0, "persisted": 0}
-        feed = pull(after=0)  # Process restart can reset the daemon cursor; dedupe is durable.
+        health = dict(self.provider.health())
+        current_epoch = str(health.get("connection_epoch") or "")
+        conn = self._conn()
+        cursor_state = provider_cursor(conn, "codex")
+        conn.close()
+        after = int(cursor_state["cursor"]) if cursor_state and current_epoch and cursor_state["connection_epoch"] == current_epoch else 0
+        feed = pull(after=after)
         items = feed.get("items") if isinstance(feed, Mapping) else None
         if not isinstance(items, list):
             raise ProviderUnavailable("supervisor interaction feed is invalid")
         observed = persisted = 0
         conn = self._conn()
-        cursor_state = provider_cursor(conn, "codex")
         oldest = max(0, int(feed.get("oldest_cursor") or 0))
-        feed_epoch = str(feed.get("connection_epoch") or "")
-        gap = bool(feed.get("gap")) or bool(
-            cursor_state and feed_epoch and cursor_state["connection_epoch"] == feed_epoch
-            and cursor_state["cursor"] and cursor_state["cursor"] < oldest - 1
-        )
+        feed_epoch = str(feed.get("connection_epoch") or current_epoch)
+        gap = bool(cursor_state and feed_epoch and cursor_state["connection_epoch"] == feed_epoch
+                   and cursor_state["cursor"] > 0 and cursor_state["cursor"] < oldest - 1)
         if gap:
             ts = datetime.now(timezone.utc).isoformat()
-            conn.execute("""UPDATE provider_bindings SET connection_state='disconnected',recovery_state='needed',
-                         reconciliation_reason='provider_event_gap',updated_at=? WHERE mission_id IN
-                         (SELECT id FROM missions WHERE state NOT IN ('completed','failed','cancelled','reported'))""", (ts,))
-            update_provider_cursor(conn, provider="codex", connection_epoch=feed_epoch or "unknown",
-                                   cursor=int(feed.get("cursor") or 0), oldest_cursor=oldest, gap_detected=True)
-            conn.commit(); conn.close()
-            return {"observed": 0, "persisted": 0}
+            conn.execute("""UPDATE provider_bindings SET connection_state='connected',recovery_state='needed',
+                         reconciliation_reason='provider_event_gap',updated_at=? WHERE connection_epoch=? AND mission_id IN
+                         (SELECT id FROM missions WHERE state NOT IN ('draft','completed','failed','cancelled','reported'))""",
+                         (ts, feed_epoch))
+            conn.execute("""UPDATE missions SET reconciliation_state='needed' WHERE id IN
+                         (SELECT mission_id FROM provider_bindings WHERE connection_epoch=? AND recovery_state='needed')""",
+                         (feed_epoch,))
+            update_provider_cursor(conn, provider="codex", connection_epoch=feed_epoch,
+                                   cursor=int(cursor_state["cursor"]), oldest_cursor=oldest, gap_detected=True)
+            conn.commit()
         conn.close()
         for item in items:
             normalized = item.get("observation") if isinstance(item, Mapping) else None
@@ -366,7 +372,7 @@ class MissionService:
                 continue
             cursor = int(item.get("cursor") or 0)
             epoch = str(normalized.get("connection_epoch") or "unknown")
-            if cursor_state and cursor_state["connection_epoch"] == epoch and cursor <= cursor_state["cursor"]:
+            if not gap and cursor_state and cursor_state["connection_epoch"] == epoch and cursor <= cursor_state["cursor"]:
                 continue
             observed += 1
             raw = normalized.get("payload")
@@ -386,10 +392,12 @@ class MissionService:
                         conn.close()
                         self.observe_resolution(binding["mission_id"], provider_request_id)
                         cursor_conn = self._conn()
-                        update_provider_cursor(cursor_conn, provider="codex", connection_epoch=epoch, cursor=cursor,
-                                               oldest_cursor=oldest)
-                        cursor_conn.commit(); cursor_conn.close()
-                        cursor_state = {"connection_epoch": epoch, "cursor": cursor}
+                        if not gap:
+                            update_provider_cursor(cursor_conn, provider="codex", connection_epoch=epoch, cursor=cursor,
+                                                   oldest_cursor=oldest)
+                            cursor_conn.commit()
+                            cursor_state = {"connection_epoch": epoch, "cursor": cursor}
+                        cursor_conn.close()
                         persisted += 1
                         continue
                 binding = conn.execute(
@@ -420,12 +428,18 @@ class MissionService:
                 else:
                     self._observe_async_event(binding["mission_id"], binding["id"], normalized)
                 persisted += 1
-            conn = self._conn()
-            update_provider_cursor(conn, provider="codex", connection_epoch=epoch, cursor=cursor,
-                                   oldest_cursor=oldest)
-            conn.commit(); conn.close()
-            cursor_state = {"connection_epoch": epoch, "cursor": cursor}
+            if not gap:
+                conn = self._conn()
+                update_provider_cursor(conn, provider="codex", connection_epoch=epoch, cursor=cursor,
+                                       oldest_cursor=oldest)
+                conn.commit(); conn.close()
+                cursor_state = {"connection_epoch": epoch, "cursor": cursor}
         return {"observed": observed, "persisted": persisted}
+
+    def ingest_once(self) -> dict[str, int]:
+        result = self.sync_provider_interactions()
+        self.refresh_recovery_truth()
+        return result
 
     def refresh_recovery_truth(self) -> None:
         if not self.features.app_server_enabled:

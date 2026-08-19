@@ -21,6 +21,7 @@ from gauntlet_flag import read_gauntlet, set_gauntlet
 from morning_open import read_morning, set_morning
 from mode import write_mode
 from mission_service import MissionFeatures, MissionService, ProviderUnavailable, configured_mission_service
+from mission_ingestor import MissionIngestor
 from mission_timeline import project_timeline
 from project import project
 from room import room
@@ -45,12 +46,16 @@ WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 BOARD_PORT = os.environ.get("COCKPIT_PORT") or os.environ.get("HEIMDALL_PORT") or "3847"
 
 shared_watcher: SharedWorkroomWatcher | None = None
+mission_ingestor: MissionIngestor | None = None
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    global shared_watcher
+    global shared_watcher, mission_ingestor
     if WORKROOM.is_dir():
+        ingestion_service = configured_mission_service(WORKROOM)
+        mission_ingestor = MissionIngestor(ingestion_service.ingest_once)
+        await mission_ingestor.start()
         shared_watcher = SharedWorkroomWatcher(
             WORKROOM, watch_filter=_watch_filter, snapshot=compose, publish=room.broadcast
         )
@@ -58,6 +63,9 @@ async def lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        if mission_ingestor:
+            await mission_ingestor.stop()
+            mission_ingestor = None
         if shared_watcher:
             await shared_watcher.stop()
             shared_watcher = None
@@ -94,11 +102,6 @@ def compose() -> dict:
         _ensure_store(wr)
         tasks = list_tasks(wr)
         control_service = configured_mission_service(wr)
-        try:
-            control_service.sync_provider_interactions()
-        except ProviderUnavailable:
-            pass
-        control_service.refresh_recovery_truth()
         missions = control_service.missions()
         mission_runs = [_mission_run(item) for item in missions if item["state"] != "draft"]
         runs = [*list_runs(wr), *mission_runs]
