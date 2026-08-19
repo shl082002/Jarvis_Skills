@@ -43,3 +43,24 @@ test("B2C test services use local test-plane upstream metadata", () => {
   const shared = route.nodes.at(-1)!;
   assert.deepEqual({ label: shared.label, role: shared.role, endpoint: shared.endpoint, status: shared.status, environment: shared.environment, detail: shared.detail, synthetic: shared.synthetic }, { label: "Configured Test Services", role: "local test plane", endpoint: "Hotel APIs · not observed", status: "configured", environment: "test", detail: "http://test.example", synthetic: true });
 });
+
+test("B2C uses the observed local shared service on its registered 8080 route", () => {
+  const route = buildActiveProductRoutes([
+    service("concierge-website"),
+    service("concierge-proxy", "up", { port: 8000, role: "api", upstream: "Shared Microservices", upstream_env: "local-test", upstream_url: "http://127.0.0.1:8080" }),
+    service("shared-service", "up", { port: 8080, role: "shared-api", environment: "test" }),
+  ])[0];
+  const shared = route.nodes.at(-1)!;
+  assert.deepEqual({ label: shared.label, status: shared.status, environment: shared.environment, role: shared.role, endpoint: shared.endpoint, synthetic: shared.synthetic }, { label: "Local Shared Services", status: "up", environment: "local", role: "shared-api", endpoint: "127.0.0.1:8080", synthetic: false });
+  assert.deepEqual(route.edges.map(({ state }) => state), ["active", "active"]);
+});
+
+test("a live local shared service does not replace Corporate configured test services", () => {
+  const route = buildActiveProductRoutes([
+    service("corporate-backend", "up", { upstream_env: "test", upstream_url: "https://testservices.example" }),
+    service("shared-service", "up", { port: 8080, role: "shared-api" }),
+  ])[0];
+  assert.equal(route.nodes.at(-1)!.label, "Configured Test Services");
+  assert.equal(route.nodes.at(-1)!.status, "configured");
+  assert.equal(route.edges.at(-1)!.state, "configured");
+});

@@ -51,6 +51,23 @@ class ServiceTopologyTests(unittest.TestCase):
             items = list_services(self.workroom, tcp_only=True)["items"]
         self.assertTrue(all(item["status"] == "down" for item in items))
 
+    def test_registered_external_runtime_owns_unique_published_port(self) -> None:
+        with (self.workroom / "services.yml").open("a", encoding="utf-8") as registry:
+            registry.write(
+                "shared-service:\n"
+                "  dir: shared\n"
+                "  cmd: docker compose up -d\n"
+                "  stop: docker compose stop\n"
+                "  port: 8080\n"
+            )
+        (self.workspace / "shared").mkdir()
+        with patch("services._listener", side_effect=lambda port: ("33205", "/Applications/Docker.app") if port == "8080" else ("", "")):
+            items = list_services(self.workroom, tcp_only=True)["items"]
+        shared = next(item for item in items if item["name"] == "shared-service")
+        self.assertEqual(shared["status"], "up")
+        self.assertEqual(shared["owner"], "shared-service")
+        self.assertIn("Registered external-runtime listener", shared["detail"])
+
     def test_start_refuses_foreign_port_holder(self) -> None:
         proxy_dir = str((self.workspace / "proxy").resolve())
         with patch("services._port_listening", return_value=True), patch(

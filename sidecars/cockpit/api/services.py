@@ -129,9 +129,22 @@ def list_services(workroom: Path, *, tcp_only: bool = False) -> dict:
             pid, cwd = listener_cache.setdefault(port, _listener(port)) if port else ("", "")
             own_dir = expected[name]
             owns_listener = bool(pid and cwd and own_dir and (cwd == own_dir or cwd.startswith(own_dir + os.sep)))
+            external_runtime_owners = [
+                candidate
+                for candidate in names
+                if _field(workroom, candidate, "port") == port and _field(workroom, candidate, "stop")
+            ]
+            owns_registered_external_runtime = bool(
+                pid
+                and not any(
+                    candidate_dir and cwd and (cwd == candidate_dir or cwd.startswith(candidate_dir + os.sep))
+                    for candidate_dir in expected.values()
+                )
+                and external_runtime_owners == [name]
+            )
             if not pid:
                 status = "down"
-            elif owns_listener:
+            elif owns_listener or owns_registered_external_runtime:
                 status = "up"
             else:
                 status = "blocked"
@@ -140,9 +153,11 @@ def list_services(workroom: Path, *, tcp_only: bool = False) -> dict:
                 for candidate, candidate_dir in expected.items()
                 if candidate_dir and cwd and (cwd == candidate_dir or cwd.startswith(candidate_dir + os.sep))
             ]
-            owner = name if owns_listener else max(matches, key=lambda match: len(match[1]))[0] if matches else "external process" if pid else ""
+            owner = name if owns_listener or owns_registered_external_runtime else max(matches, key=lambda match: len(match[1]))[0] if matches else "external process" if pid else ""
             detail = (
-                f"Owned listener PID {pid} on 127.0.0.1:{port}"
+                f"Registered external-runtime listener PID {pid} on 127.0.0.1:{port}"
+                if owns_registered_external_runtime
+                else f"Owned listener PID {pid} on 127.0.0.1:{port}"
                 if status == "up"
                 else f"Port {port} held by {owner} (PID {pid})"
                 if status == "blocked"
