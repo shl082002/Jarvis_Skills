@@ -290,9 +290,14 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(payload, dict):
                 raise ValueError("request body must be an object")
             operation, required = paths[self.path]
-            if any(not isinstance(payload.get(key), str) or not payload[key].strip() for key in required):
+            string_fields = tuple(key for key in required if key != "provider_request_id")
+            if any(not isinstance(payload.get(key), str) or not payload[key].strip() for key in string_fields):
                 raise ValueError("required interaction fields are missing")
             if operation == "interaction.respond":
+                request_id = payload.get("provider_request_id")
+                if (isinstance(request_id, bool) or not isinstance(request_id, (str, int))
+                        or (isinstance(request_id, str) and not request_id)):
+                    raise ValueError("provider request id must be a string or integer")
                 if payload["interaction_kind"] not in {"question", "approval"} or not isinstance(payload.get("response"), dict):
                     raise ValueError("interaction kind and response are invalid")
             result = self.server.commands.submit(operation, payload)

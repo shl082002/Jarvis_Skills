@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 from mission_service import MissionFeatures, configured_mission_service
 from providers.base import (
-    ProviderContinuationReceipt, ProviderInteractionReceipt, ProviderInterruptReceipt,
+    JsonRpcId, ProviderContinuationReceipt, ProviderInteractionReceipt, ProviderInterruptReceipt,
     ProviderStartReceipt, ProviderUnavailable,
 )
 from providers.codex.daemon import InteractionInbox, build_server, ensure_token_file, serve
@@ -29,6 +29,7 @@ class FakeOwnedProvider:
     def __init__(self, *, delay: float = 0, epoch: str = "transport-test") -> None:
         self.starts = 0
         self.responses = 0
+        self.response_ids: list[JsonRpcId] = []
         self.stopped = False
         self.delay = delay
         self.epoch = epoch
@@ -55,9 +56,10 @@ class FakeOwnedProvider:
             observations=({"method": "turn/started", "params": {"threadId": f"thread-{mission_id}"}},),
         )
 
-    def respond_interaction(self, *, provider_request_id: str, interaction_kind: str,
+    def respond_interaction(self, *, provider_request_id: JsonRpcId, interaction_kind: str,
                             response: dict, idempotency_key: str) -> ProviderInteractionReceipt:
         self.responses += 1
+        self.response_ids.append(provider_request_id)
         return ProviderInteractionReceipt(
             provider_request_id=provider_request_id, connection_epoch="transport-test",
             written=True, observed_ack=False, receipt=f"stdio-written:{provider_request_id}",
@@ -215,6 +217,35 @@ class SupervisorTransportTests(unittest.TestCase):
             self.assertEqual(feed["cursor"], 1)
             self.assertEqual(feed["items"][0]["observation"]["method"], "item/tool/requestUserInput")
             self.assertEqual(running.client.interactions(after=1)["items"], [])
+        finally:
+            running.close()
+
+    def test_numeric_zero_interaction_id_reaches_provider_exactly_and_is_idempotent(self) -> None:
+        provider = FakeOwnedProvider()
+        running = RunningServer(self.root, provider)
+        try:
+            first = running.client.respond_interaction(
+                provider_request_id=0, interaction_kind="approval",
+                response={"decision": "decline"}, idempotency_key="numeric-zero",
+            )
+            duplicate = running.client.respond_interaction(
+                provider_request_id=0, interaction_kind="approval",
+                response={"decision": "decline"}, idempotency_key="numeric-zero",
+            )
+            string_zero = running.client.respond_interaction(
+                provider_request_id="0", interaction_kind="approval",
+                response={"decision": "decline"}, idempotency_key="string-zero",
+            )
+            self.assertEqual(first.provider_request_id, 0)
+            self.assertEqual(duplicate.receipt, first.receipt)
+            self.assertEqual(string_zero.provider_request_id, "0")
+            self.assertEqual(provider.response_ids, [0, "0"])
+            self.assertEqual(provider.responses, 2)
+            with self.assertRaisesRegex(ProviderUnavailable, "string or integer"):
+                running.client.respond_interaction(
+                    provider_request_id=True, interaction_kind="approval",
+                    response={"decision": "decline"}, idempotency_key="boolean-id",
+                )
         finally:
             running.close()
 
