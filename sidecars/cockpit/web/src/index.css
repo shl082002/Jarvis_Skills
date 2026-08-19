@@ -241,8 +241,8 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .role-avatar__scan { fill: none; stroke: #d7f7ff; stroke-width: .55; opacity: 0; }
 .role-avatar__core { fill: currentColor; opacity: .65; }
 .role-avatar--friday { color: #72cfff; }
-.role-avatar--image { display: grid; box-sizing: border-box; flex: none; place-items: center; overflow: hidden; border: 1px solid rgb(114 207 255 / .28); border-radius: 32%; padding: .12rem; background: radial-gradient(circle at 50% 42%, rgb(114 207 255 / .12), rgb(7 15 23 / .72) 68%); }
-.role-avatar--image img { display: block; width: 100%; max-width: 100%; height: 100%; object-fit: contain; image-rendering: auto; }
+.role-avatar--image { display: grid; box-sizing: border-box; flex: none; place-items: center; overflow: visible; border: 1px solid rgb(142 157 173 / .22); border-radius: 30%; padding: .08rem; background: radial-gradient(circle at 50% 44%, rgb(142 157 173 / .08), rgb(7 15 23 / .68) 70%); }
+.role-avatar--image img { display: block; width: 100%; max-width: 100%; height: 100%; object-fit: contain; object-position: center; image-rendering: auto; }
 .role-avatar--dum-e { color: #e3a869; }
 .role-avatar--happy { color: #67d4a7; }
 .role-avatar--pepper { color: #d99ccb; }
