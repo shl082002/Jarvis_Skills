@@ -17,6 +17,7 @@ class DesktopFallbackTests(unittest.TestCase):
             with patch.object(cockpit_app, "WORKROOM", workroom):
                 mission = cockpit_app.mission_draft(cockpit_app.MissionDraftIn(
                     title="Desktop route", objective="Carry exact evidence",
+                    worker_id="friday",
                     idempotency_key="desktop-route-1",
                 ))["mission"]
                 result = cockpit_app.mission_desktop_fallback(

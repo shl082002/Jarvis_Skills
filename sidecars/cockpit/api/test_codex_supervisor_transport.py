@@ -26,26 +26,31 @@ from providers.codex.transport import HEALTH_TIMEOUT_SECONDS, SupervisorHealthCa
 
 
 class FakeOwnedProvider:
-    def __init__(self, *, delay: float = 0) -> None:
+    def __init__(self, *, delay: float = 0, epoch: str = "transport-test") -> None:
         self.starts = 0
         self.responses = 0
         self.stopped = False
         self.delay = delay
+        self.epoch = epoch
+        self.last_start: dict[str, str] = {}
 
     def health(self) -> dict:
-        return {"state": "ready", "provider": "codex", "protocol_version": PINNED_CODEX_CLI_VERSION}
+        return {"state": "ready", "provider": "codex", "protocol_version": PINNED_CODEX_CLI_VERSION,
+                "connection_epoch": self.epoch}
 
     def start_mission(self, *, mission_id: str, cwd: str, objective: str,
                       idempotency_key: str, persona_prompt: str = "",
                       persona_digest: str = "") -> ProviderStartReceipt:
         self.starts += 1
+        self.last_start = {"objective": objective, "persona_prompt": persona_prompt,
+                           "persona_digest": persona_digest}
         if self.delay:
             time.sleep(self.delay)
         manifest = ProtocolCompatibility.pinned_manifest()
         return ProviderStartReceipt(
             provider="codex", protocol_version=PINNED_CODEX_CLI_VERSION,
             thread_id=f"thread-{mission_id}", turn_id=f"turn-{mission_id}",
-            connection_epoch="transport-test", initialized_user_agent=f"Codex Desktop/{PINNED_CODEX_CLI_VERSION}",
+            connection_epoch=self.epoch, initialized_user_agent=f"Codex Desktop/{PINNED_CODEX_CLI_VERSION}",
             schema_digest=manifest["aggregate_sha256"],
             observations=({"method": "turn/started", "params": {"threadId": f"thread-{mission_id}"}},),
         )

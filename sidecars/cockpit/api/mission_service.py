@@ -213,6 +213,10 @@ class MissionService:
                 capabilities={"source": "pinned-schema"}, connection_state="connected",
                 recovery_state="clean", connection_epoch=receipt.connection_epoch,
             )
+            ts = datetime.now(timezone.utc).isoformat()
+            conn.execute("""UPDATE provider_bindings SET last_contact_at=?,reconciled_at=?,
+                         reconciled_epoch=?,reconciliation_reason=NULL WHERE id=?""",
+                         (ts, ts, receipt.connection_epoch, binding["id"]))
             for raw in receipt.observations:
                 observation = normalize_observation(
                     json.dumps(raw, separators=(",", ":")), connection_epoch=receipt.connection_epoch
@@ -389,7 +393,7 @@ class MissionService:
                         persisted += 1
                         continue
                 binding = conn.execute(
-                    "SELECT id,mission_id FROM provider_bindings WHERE provider_thread_id=?",
+                    "SELECT id,mission_id,connection_epoch FROM provider_bindings WHERE provider_thread_id=?",
                     (normalized.get("thread_id"),),
                 ).fetchone()
             finally:
@@ -398,6 +402,16 @@ class MissionService:
                 except Exception:
                     pass
             if binding:
+                if method == "turn/started" and epoch != "unknown":
+                    reconcile_conn = self._conn()
+                    ts = datetime.now(timezone.utc).isoformat()
+                    reconcile_conn.execute("""UPDATE provider_bindings SET connection_state='connected',
+                         recovery_state='clean',connection_epoch=?,reconciled_epoch=?,reconciled_at=?,
+                         last_contact_at=?,reconciliation_reason=NULL,updated_at=? WHERE id=?""",
+                         (epoch, epoch, ts, ts, ts, binding["id"]))
+                    reconcile_conn.execute("UPDATE missions SET reconciliation_state='clean' WHERE id=?",
+                                           (binding["mission_id"],))
+                    reconcile_conn.commit(); reconcile_conn.close()
                 if method in {
                     "item/tool/requestUserInput", "item/commandExecution/requestApproval",
                     "item/fileChange/requestApproval", "item/permissions/requestApproval",
@@ -412,6 +426,29 @@ class MissionService:
             conn.commit(); conn.close()
             cursor_state = {"connection_epoch": epoch, "cursor": cursor}
         return {"observed": observed, "persisted": persisted}
+
+    def refresh_recovery_truth(self) -> None:
+        if not self.features.app_server_enabled:
+            return
+        health = dict(self.provider.health())
+        state = str(health.get("state") or "unavailable")
+        epoch = str(health.get("connection_epoch") or "")
+        conn = self._conn()
+        try:
+            ts = datetime.now(timezone.utc).isoformat()
+            active = "mission_id IN (SELECT id FROM missions WHERE state NOT IN ('draft','completed','failed','cancelled','reported'))"
+            if state != "ready":
+                conn.execute(f"""UPDATE provider_bindings SET connection_state='disconnected',recovery_state='needed',
+                             reconciliation_reason='provider_disconnected',updated_at=? WHERE {active}""", (ts,))
+                conn.execute("UPDATE missions SET reconciliation_state='needed' WHERE id IN (SELECT mission_id FROM provider_bindings WHERE connection_state='disconnected')")
+            elif epoch:
+                conn.execute(f"""UPDATE provider_bindings SET connection_state='connected',recovery_state='needed',
+                             reconciliation_reason='provider_epoch_changed',updated_at=?
+                             WHERE {active} AND COALESCE(reconciled_epoch,'')<>?""", (ts, epoch))
+                conn.execute("UPDATE missions SET reconciliation_state='needed' WHERE id IN (SELECT mission_id FROM provider_bindings WHERE recovery_state='needed')")
+            conn.commit()
+        finally:
+            conn.close()
 
     def _observe_async_event(self, mission_id: str, binding_id: str,
                              observation: Mapping[str, Any]) -> None:

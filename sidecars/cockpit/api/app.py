@@ -98,6 +98,7 @@ def compose() -> dict:
             control_service.sync_provider_interactions()
         except ProviderUnavailable:
             pass
+        control_service.refresh_recovery_truth()
         missions = control_service.missions()
         mission_runs = [_mission_run(item) for item in missions if item["state"] != "draft"]
         runs = [*list_runs(wr), *mission_runs]
