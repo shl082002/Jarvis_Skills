@@ -24,6 +24,7 @@ from mission_ledger import (
     list_reports,
     list_mission_events,
     list_missions,
+    reconstruct_missions,
     list_projects,
     queue_mission_action,
     queue_delivery,
@@ -224,7 +225,7 @@ class MissionService:
     def mission(self, mission_id: str) -> dict[str, Any] | None:
         conn = self._conn()
         try:
-            mission = get_mission(conn, mission_id)
+            mission = next((item for item in reconstruct_missions(conn) if item["id"] == mission_id), None)
             return self._project(mission) if mission else None
         finally:
             conn.close()
@@ -232,7 +233,7 @@ class MissionService:
     def missions(self) -> list[dict[str, Any]]:
         conn = self._conn()
         try:
-            return [self._project(item) for item in list_missions(conn)]
+            return [self._project(item) for item in reversed(reconstruct_missions(conn))]
         finally:
             conn.close()
 
@@ -796,11 +797,14 @@ class MissionService:
             "id": mission["id"], "schema_version": mission["schema_version"],
             "project_id": mission["project_id"], "title": mission["title"],
             "objective": mission["objective"], "state": mission["state"],
+            "effective_state": mission.get("effective_state", mission["state"]),
+            "truth_reason": mission.get("truth_reason"),
             "state_revision": mission["state_revision"],
             "reconciliation_state": mission["reconciliation_state"],
             "provider": mission.get("provider"), "provider_thread_id": mission.get("provider_thread_id"),
             "current_turn_id": mission.get("current_turn_id"),
             "connection_state": mission.get("connection_state"),
+            "recovery_state": mission.get("recovery_state"),
             "last_observed_at": mission.get("last_observed_at"),
             "created_at": mission["created_at"], "updated_at": mission["updated_at"],
             "terminal_at": mission.get("terminal_at"), "source": "codex-app-server" if mission.get("provider") else "mission-ledger",

@@ -93,18 +93,18 @@ def compose() -> dict:
     if wr:
         _ensure_store(wr)
         tasks = list_tasks(wr)
-        missions = MissionService(wr).missions()
+        control_service = configured_mission_service(wr)
+        try:
+            control_service.sync_provider_interactions()
+        except ProviderUnavailable:
+            pass
+        missions = control_service.missions()
         mission_runs = [_mission_run(item) for item in missions if item["state"] != "draft"]
         runs = [*list_runs(wr), *mission_runs]
         room_state["tasks"] = tasks
         room_state["runs"] = runs
         room_state["events"] = recent_events(wr, 24)
         room_state["missions"] = missions
-        control_service = configured_mission_service(wr)
-        try:
-            control_service.sync_provider_interactions()
-        except ProviderUnavailable:
-            pass
         room_state["needs_you"] = control_service.interactions()
         room_state["mission_control"] = control_service.health()
         room_state["occasion"] = derive_occasion(tasks, runs)
@@ -156,16 +156,18 @@ def _mission_run(mission: dict) -> dict:
         "continue_queued": "queued", "continuing": "running", "completing": "running",
         "completed": "done", "reported": "done", "failed": "failed",
         "cancelled": "stopped", "uncertain": "unknown", "orphaned": "unknown",
+        "provider_disconnected": "signal_lost", "recovery_required": "recovery_required",
     }
     return {
         "id": f"mission:{mission['id']}", "mission_id": mission["id"], "task_id": None,
         "agent_id": "jarvis", "role": "mission supervisor", "mission": mission["title"],
         "objective": mission["objective"],
-        "phase": "provider control", "status": statuses.get(mission["state"], "unknown"),
+        "phase": "provider control", "status": statuses.get(mission.get("effective_state", mission["state"]), "unknown"),
         "report_path": "", "started_at": mission["created_at"],
         "last_beat_at": mission["last_observed_at"] or mission["updated_at"],
         "ended_at": mission["terminal_at"], "source": mission["source"],
-        "provider_state": mission["state"],
+        "provider_state": mission.get("effective_state", mission["state"]),
+        "truth_reason": mission.get("truth_reason"),
     }
 
 

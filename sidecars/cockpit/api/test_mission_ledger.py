@@ -86,7 +86,7 @@ class MissionLedgerTests(unittest.TestCase):
         migration = self.conn.execute(
             "SELECT version FROM schema_migrations WHERE component='mission-ledger'"
         ).fetchone()
-        self.assertEqual(migration[0], 1)
+        self.assertEqual(migration[0], 2)
         self.assertEqual(self.conn.execute("PRAGMA journal_mode").fetchone()[0], "wal")
 
     def test_representative_existing_database_migrates_without_data_loss(self) -> None:
@@ -318,8 +318,9 @@ class MissionLedgerTests(unittest.TestCase):
         self.conn.close()
         self.conn = connect(self.wr)
         projected = {item["id"]: item for item in reconstruct_missions(self.conn)}
-        self.assertEqual(projected["M-bound"]["projected_state"], "uncertain")
-        self.assertEqual(projected["M-orphan"]["projected_state"], "orphaned")
+        self.assertEqual(projected["M-bound"]["projected_state"], "provider_disconnected")
+        self.assertEqual(projected["M-bound"]["truth_reason"], "provider_disconnected")
+        self.assertEqual(projected["M-orphan"]["projected_state"], "recovery_required")
         self.assertEqual(self.conn.execute("SELECT state FROM missions WHERE id='M-bound'").fetchone()[0], "starting")
 
     def test_concurrent_expected_revision_allows_one_winner_without_overwrite(self) -> None:

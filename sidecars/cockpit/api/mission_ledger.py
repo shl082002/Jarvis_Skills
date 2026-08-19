@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
 
-MISSION_SCHEMA_VERSION = 1
+MISSION_SCHEMA_VERSION = 2
 MISSION_ACTIVE = frozenset({
     "start_queued", "starting", "running", "needs_input", "interrupt_queued",
     "interrupting", "interrupted", "continue_queued", "continuing", "completing",
@@ -251,6 +251,30 @@ def _row(row: sqlite3.Row | None) -> dict[str, Any] | None:
 def ensure_mission_schema(conn: sqlite3.Connection) -> None:
     """Apply the forward-only V1 migration idempotently without touching legacy rows."""
     conn.executescript(SCHEMA)
+    additions = {
+        "missions": {
+            "worker_id": "TEXT",
+            "routing_contract_version": "INTEGER NOT NULL DEFAULT 0",
+            "report_contract_version": "INTEGER NOT NULL DEFAULT 0",
+            "truth_reason": "TEXT",
+        },
+        "provider_bindings": {
+            "last_contact_at": "TEXT",
+            "lease_expires_at": "TEXT",
+            "reconciled_at": "TEXT",
+            "reconciled_epoch": "TEXT",
+            "reconciliation_reason": "TEXT",
+        },
+        "provider_event_cursors": {
+            "oldest_cursor": "INTEGER NOT NULL DEFAULT 0",
+            "gap_detected": "INTEGER NOT NULL DEFAULT 0",
+        },
+    }
+    for table, columns in additions.items():
+        present = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        for name, declaration in columns.items():
+            if name not in present:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {declaration}")
     conn.execute(
         "INSERT OR IGNORE INTO schema_migrations(component, version, applied_at) VALUES (?,?,?)",
         ("mission-ledger", MISSION_SCHEMA_VERSION, now_iso()),
@@ -676,7 +700,9 @@ def reconstruct_missions(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """Project restart truth without changing durable state or using heartbeats."""
     rows = conn.execute(
         """SELECT m.*, b.id AS binding_id, b.provider_thread_id, b.current_turn_id,
-           b.connection_state, b.recovery_state FROM missions m
+           b.connection_state, b.recovery_state,b.connection_epoch,b.last_contact_at,
+           b.lease_expires_at,b.reconciled_at,b.reconciled_epoch,b.reconciliation_reason
+           FROM missions m
            LEFT JOIN provider_bindings b ON b.mission_id=m.id ORDER BY m.created_at"""
     ).fetchall()
     result = []
@@ -684,17 +710,23 @@ def reconstruct_missions(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         item = dict(raw)
         if item["state"] in MISSION_ACTIVE:
             if not item.get("binding_id") and item["state"] not in {"draft", "start_queued"}:
-                item["projected_state"] = "orphaned"
-                item["reconciliation_reason"] = "active mission has no provider binding"
+                item["effective_state"] = "recovery_required"
+                item["truth_reason"] = "provider_binding_missing"
             elif item.get("connection_state") not in {"ready", "connected"}:
-                item["projected_state"] = "uncertain"
-                item["reconciliation_reason"] = "provider connection is not observed ready"
+                item["effective_state"] = "provider_disconnected"
+                item["truth_reason"] = item.get("reconciliation_reason") or "provider_disconnected"
+            elif item.get("recovery_state") != "clean" or (
+                item.get("reconciled_epoch") and item.get("reconciled_epoch") != item.get("connection_epoch")
+            ):
+                item["effective_state"] = "recovery_required"
+                item["truth_reason"] = item.get("reconciliation_reason") or "provider_reconciliation_required"
             else:
-                item["projected_state"] = item["state"]
-                item["reconciliation_reason"] = None
+                item["effective_state"] = item["state"]
+                item["truth_reason"] = None
         else:
-            item["projected_state"] = item["state"]
-            item["reconciliation_reason"] = None
+            item["effective_state"] = item["state"]
+            item["truth_reason"] = item.get("truth_reason")
+        item["projected_state"] = item["effective_state"]
         result.append(item)
     return result
 
@@ -706,7 +738,8 @@ def list_projects(conn: sqlite3.Connection) -> list[dict[str, Any]]:
 def get_mission(conn: sqlite3.Connection, mission_id: str) -> dict[str, Any] | None:
     row = conn.execute(
         """SELECT m.*,b.id AS binding_id,b.provider,b.provider_thread_id,b.current_turn_id,
-           b.previous_turn_id,b.protocol_version,b.connection_state,b.recovery_state
+           b.previous_turn_id,b.protocol_version,b.connection_state,b.recovery_state,b.connection_epoch,
+           b.last_contact_at,b.lease_expires_at,b.reconciled_at,b.reconciled_epoch,b.reconciliation_reason
            FROM missions m LEFT JOIN provider_bindings b ON b.mission_id=m.id WHERE m.id=?""",
         (mission_id,),
     ).fetchone()
@@ -716,7 +749,8 @@ def get_mission(conn: sqlite3.Connection, mission_id: str) -> dict[str, Any] | N
 def list_missions(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return [dict(row) for row in conn.execute(
         """SELECT m.*,b.id AS binding_id,b.provider,b.provider_thread_id,b.current_turn_id,
-           b.previous_turn_id,b.protocol_version,b.connection_state,b.recovery_state
+           b.previous_turn_id,b.protocol_version,b.connection_state,b.recovery_state,b.connection_epoch,
+           b.last_contact_at,b.lease_expires_at,b.reconciled_at,b.reconciled_epoch,b.reconciliation_reason
            FROM missions m LEFT JOIN provider_bindings b ON b.mission_id=m.id
            ORDER BY m.updated_at DESC"""
     )]
