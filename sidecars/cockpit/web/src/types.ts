@@ -73,6 +73,15 @@ export type MissionControlHealth = {
   reconciliation_count: number;
 };
 
+export type NeedsYouRequest = {
+  id: string; mission_id: string; provider_request_id: string; turn_id: string; item_id: string;
+  kind: "question" | "approval"; state: "pending" | "queued" | "sent" | "resolved" | "expired" | "uncertain";
+  expires_at?: string | null; created_at: string; updated_at: string;
+  question?: { questions?: { id: string; header?: string; question: string; options?: { label: string; description?: string }[]; isOther?: boolean }[] };
+  action?: { type?: string; target?: unknown }; consequence?: string; scope?: { mode?: string };
+  decision?: string | null; grantor?: string | null; consumed_at?: string | null;
+};
+
 export type CockpitState = {
   generated_at: string;
   workroom: string;
@@ -121,5 +130,6 @@ export type CockpitState = {
     pcr_root?: string;
   };
   missions?: MissionProjection[];
+  needs_you?: NeedsYouRequest[];
   mission_control?: MissionControlHealth;
 };
