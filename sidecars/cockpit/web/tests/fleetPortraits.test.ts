@@ -9,12 +9,13 @@ const expected = {
   edith: "/assets/jarvis/fleet/edith.png",
   friday: "/assets/jarvis/fleet/friday.png",
   happy: "/assets/jarvis/fleet/happy.png",
+  jarvis: "/assets/jarvis/fleet/jarvis.png",
   jocasta: "/assets/jarvis/fleet/jocasta.png",
   pepper: "/assets/jarvis/fleet/pepper.png",
   u: "/assets/jarvis/fleet/u.png",
 };
 
-test("portrait registry contains exactly the seven approved fleet identities", () => {
+test("portrait registry contains exactly the eight approved fleet identities", () => {
   assert.deepEqual(FLEET_PORTRAITS, expected);
 });
 

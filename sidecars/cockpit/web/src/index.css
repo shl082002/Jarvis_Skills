@@ -531,21 +531,22 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .system-cognition--working { --mind: #63d1b0; }
 .system-cognition__mind { position: relative; display: grid; min-width: 0; place-items: center; border-right: 1px solid #1b2c3f; padding: 1rem; }
 .system-cognition__orb { position: relative; width: clamp(11.25rem, 14vw, 12.5rem); aspect-ratio: 1; color: var(--mind); filter: drop-shadow(0 0 22px color-mix(in srgb, var(--mind) 26%, transparent)); transform: translateY(-.7rem); }
-.system-cognition__core { position: absolute; inset: 32%; border-radius: 50%; background: radial-gradient(circle at 38% 35%, #e8fbff, var(--mind) 32%, rgb(11 35 50 / .3) 68%); box-shadow: 0 0 24px color-mix(in srgb, var(--mind) 52%, transparent), inset 0 0 14px rgb(255 255 255 / .2); animation: system-core 8s ease-in-out infinite; }
-.system-cognition__ring { position: absolute; top: 50%; left: 50%; border: 1px solid var(--mind); border-radius: 50%; opacity: .42; }
+.system-cognition__aura { position: absolute; inset: 13%; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--mind) 24%, transparent), transparent 68%); box-shadow: 0 0 32px color-mix(in srgb, var(--mind) 28%, transparent); animation: system-core 8s ease-in-out infinite; }
+.system-cognition__portrait { position: absolute; z-index: 1; inset: 2%; width: 96%; height: 96%; object-fit: contain; object-position: 50% 48%; filter: drop-shadow(0 0 11px color-mix(in srgb, var(--mind) 30%, transparent)); animation: system-portrait 7s ease-in-out infinite; }
+.system-cognition__ring { position: absolute; z-index: 2; top: 50%; left: 50%; border: 1px solid var(--mind); border-radius: 50%; opacity: .42; }
 .system-cognition__ring--one { width: 82%; height: 46%; transform: translate(-50%, -50%) rotate(18deg); animation: system-ring-one 9s linear infinite; }
 .system-cognition__ring--two { width: 66%; height: 92%; border-style: dashed; transform: translate(-50%, -50%) rotate(-26deg); animation: system-ring-two 8s linear infinite reverse; }
-.system-cognition__scan { position: absolute; inset: 8%; border-top: 1px solid var(--mind); border-radius: 50%; opacity: .35; animation: system-scan 8s ease-in-out infinite; }
+.system-cognition__scan { position: absolute; z-index: 3; inset: 8%; border-top: 1px solid var(--mind); border-radius: 50%; opacity: .35; animation: system-scan 8s ease-in-out infinite; }
 .system-cognition__copy { position: absolute; right: 1rem; bottom: .85rem; left: 1rem; display: grid; gap: .08rem; text-align: center; }
 .system-cognition__copy p { color: #668097; font-size: .6rem; letter-spacing: .15em; text-transform: uppercase; }
 .system-cognition__copy h2 { color: #e3eff9; font-size: 1.55rem; font-weight: 560; line-height: 1.08; }
 .system-cognition__copy span { color: #8799ac; font-size: .74rem; line-height: 1.32; }
-.system-cognition--working .system-cognition__core { animation-duration: 3.2s; }
+.system-cognition--working .system-cognition__aura, .system-cognition--working .system-cognition__portrait { animation-duration: 3.2s; }
 .system-cognition--working .system-cognition__ring--one { animation-duration: 2.8s; }
 .system-cognition--working .system-cognition__ring--two { animation-duration: 3.8s; }
-.system-cognition--attention .system-cognition__core { animation-duration: 9s; }
+.system-cognition--attention .system-cognition__aura, .system-cognition--attention .system-cognition__portrait { animation-duration: 9s; }
 .system-cognition--attention .system-cognition__ring--one { animation: system-held 8s ease-in-out infinite; }
-.system-cognition--issue .system-cognition__core { animation-duration: 1.5s; }
+.system-cognition--issue .system-cognition__aura, .system-cognition--issue .system-cognition__portrait { animation-duration: 1.5s; }
 .system-cognition--issue .system-cognition__ring--one { animation-duration: 1.8s; }
 .system-cognition__routes { display: grid; min-width: 0; grid-template-rows: auto minmax(0, 1fr) auto; gap: .45rem; padding: .8rem; }
 .system-cognition__routes > header, .system-cognition__routes > footer { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: .65rem; }
@@ -578,6 +579,7 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .system-cognition__routes > footer a { border: 1px solid #2a435a; border-radius: .4rem; padding: .34rem .52rem; color: #84abc6; font-size: .54rem; letter-spacing: .06em; text-transform: uppercase; }
 .system-cognition--stale .react-flow__edge.animated path, .system-cognition--unavailable .react-flow__edge.animated path { animation: none !important; }
 @keyframes system-core { 50% { opacity: .72; transform: scale(.9); } }
+@keyframes system-portrait { 0%, 100% { transform: translateY(0) scale(.985); filter: drop-shadow(0 0 9px color-mix(in srgb, var(--mind) 24%, transparent)); } 50% { transform: translateY(-3px) scale(1.012); filter: drop-shadow(0 0 17px color-mix(in srgb, var(--mind) 42%, transparent)); } }
 @keyframes system-ring-one { to { transform: translate(-50%, -50%) rotate(378deg); } }
 @keyframes system-ring-two { to { transform: translate(-50%, -50%) rotate(334deg); } }
 @keyframes system-scan { 50% { opacity: .65; transform: rotate(180deg); } }
