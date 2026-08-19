@@ -160,7 +160,9 @@ def _mission_run(mission: dict) -> dict:
     }
     return {
         "id": f"mission:{mission['id']}", "mission_id": mission["id"], "task_id": None,
-        "agent_id": "jarvis", "role": "mission supervisor", "mission": mission["title"],
+        "agent_id": mission.get("worker_id") or "jarvis",
+        "role": "delegated worker" if mission.get("worker_id") else "legacy mission worker",
+        "mission": mission["title"],
         "objective": mission["objective"],
         "phase": "provider control", "status": statuses.get(mission.get("effective_state", mission["state"]), "unknown"),
         "report_path": "", "started_at": mission["created_at"],
@@ -184,6 +186,7 @@ def state() -> dict:
 class MissionDraftIn(BaseModel):
     title: str = Field(min_length=1, max_length=240)
     objective: str = Field(min_length=1, max_length=4000)
+    worker_id: str = Field(min_length=1, max_length=40)
     idempotency_key: str = Field(min_length=1, max_length=160)
 
 
@@ -236,7 +239,8 @@ def mission_projects() -> dict:
 def mission_draft(body: MissionDraftIn) -> dict:
     try:
         return {"ok": True, "mission": _missions().create_draft(
-            title=body.title, objective=body.objective, idempotency_key=body.idempotency_key
+            title=body.title, objective=body.objective, worker_id=body.worker_id,
+            idempotency_key=body.idempotency_key
         )}
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc

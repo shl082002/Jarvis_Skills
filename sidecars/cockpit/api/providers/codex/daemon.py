@@ -156,6 +156,7 @@ class CommandQueue:
                     receipt: ProviderStartReceipt | ProviderInteractionReceipt = self.provider.start_mission(
                         mission_id=payload["mission_id"], cwd=payload["cwd"],
                         objective=payload["objective"], idempotency_key=payload["idempotency_key"],
+                        persona_prompt=payload.get("persona_prompt", ""), persona_digest=payload.get("persona_digest", ""),
                     )
                 elif operation == "interaction.respond":
                     receipt = self.provider.respond_interaction(

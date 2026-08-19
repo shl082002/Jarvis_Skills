@@ -20,6 +20,7 @@ class MissionRouteTests(unittest.TestCase):
             ):
                 body = cockpit_app.MissionDraftIn(
                     title="Mission draft", objective="Prove the HTTP boundary",
+                    worker_id="friday",
                     idempotency_key="draft-http-1",
                 )
                 first = cockpit_app.mission_draft(body)

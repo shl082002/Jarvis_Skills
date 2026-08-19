@@ -36,7 +36,8 @@ class FakeOwnedProvider:
         return {"state": "ready", "provider": "codex", "protocol_version": PINNED_CODEX_CLI_VERSION}
 
     def start_mission(self, *, mission_id: str, cwd: str, objective: str,
-                      idempotency_key: str) -> ProviderStartReceipt:
+                      idempotency_key: str, persona_prompt: str = "",
+                      persona_digest: str = "") -> ProviderStartReceipt:
         self.starts += 1
         if self.delay:
             time.sleep(self.delay)

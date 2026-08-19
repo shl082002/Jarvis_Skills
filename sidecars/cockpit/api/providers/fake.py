@@ -18,17 +18,22 @@ class FakeCodexProvider:
         self.confirm_interrupt = confirm_interrupt
         self.interrupts: dict[str, ProviderInterruptReceipt] = {}
         self.continuations: dict[str, ProviderContinuationReceipt] = {}
+        self.start_contracts: dict[str, dict[str, str]] = {}
 
     def health(self) -> Mapping[str, Any]:
         return {"state": "ready" if not self.fail else "unavailable", "provider": "codex", "fake": True}
 
     def start_mission(self, *, mission_id: str, cwd: str, objective: str,
-                      idempotency_key: str) -> ProviderStartReceipt:
+                      idempotency_key: str, persona_prompt: str = "",
+                      persona_digest: str = "") -> ProviderStartReceipt:
         if self.fail:
             raise self.fail
         if idempotency_key in self.starts:
             return self.starts[idempotency_key]
         manifest = ProtocolCompatibility.pinned_manifest()
+        self.start_contracts[idempotency_key] = {"objective": objective,
+                                                 "persona_prompt": persona_prompt,
+                                                 "persona_digest": persona_digest}
         receipt = ProviderStartReceipt(
             provider="codex",
             protocol_version=PINNED_CODEX_CLI_VERSION,

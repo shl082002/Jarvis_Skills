@@ -28,7 +28,7 @@ class MissionRecoveryTests(unittest.TestCase):
             self.workroom, provider=self.provider,
             features=MissionFeatures(app_server_enabled=True, app_server_commands=False),
         )
-        mission = self.service.create_draft(title="Recovery", objective="Preserve truth", idempotency_key="draft")
+        mission = self.service.create_draft(title="Recovery", objective="Preserve truth", worker_id="friday", idempotency_key="draft")
         self.mission_id = mission["id"]
         conn = self.service._conn()
         conn.execute("UPDATE missions SET state='running' WHERE id=?", (self.mission_id,))

@@ -33,6 +33,7 @@ class MissionServiceTests(unittest.TestCase):
     def draft(self) -> dict:
         return self.service.create_draft(
             title="Inspect control path", objective="Observe one bounded Codex mission",
+            worker_id="friday",
             idempotency_key="draft-1",
         )
 
@@ -46,6 +47,11 @@ class MissionServiceTests(unittest.TestCase):
         self.assertEqual(started["state"], "running")
         self.assertEqual(started["provider_thread_id"], f"thread-{first['id']}")
         self.assertEqual(len(self.provider.starts), 1)
+        self.assertEqual(started["worker_id"], "friday")
+        contract = self.provider.start_contracts["start-1"]
+        self.assertIn("You are FRIDAY", contract["persona_prompt"])
+        self.assertIn("TERMINAL REPORT CONTRACT", contract["objective"])
+        self.assertEqual(len(contract["persona_digest"]), 64)
         conn = connect(self.wr)
         try:
             binding = conn.execute("SELECT * FROM provider_bindings WHERE mission_id=?", (first["id"],)).fetchone()
@@ -64,18 +70,22 @@ class MissionServiceTests(unittest.TestCase):
 
     def test_commands_default_off_without_mutating_draft(self) -> None:
         service = MissionService(self.wr, provider=self.provider, features=MissionFeatures())
-        draft = service.create_draft(title="Safe draft", objective="No provider", idempotency_key="d")
+        draft = service.create_draft(title="Safe draft", objective="No provider", worker_id="friday", idempotency_key="d")
         with self.assertRaisesRegex(ProviderUnavailable, "disabled"):
             service.start(draft["id"], idempotency_key="s")
         self.assertEqual(service.mission(draft["id"])["state"], "draft")
         self.assertEqual(len(self.provider.starts), 0)
+
+    def test_draft_rejects_unregistered_worker(self) -> None:
+        with self.assertRaisesRegex(ValueError, "registered fleet worker"):
+            self.service.create_draft(title="No", objective="No", worker_id="../../agent", idempotency_key="bad")
 
     def test_disconnect_or_provider_failure_is_uncertain_not_running(self) -> None:
         failed = MissionService(
             self.wr, provider=FakeCodexProvider(fail=ConnectionError("stdio disconnected")),
             features=MissionFeatures(True, False, True),
         )
-        draft = failed.create_draft(title="Disconnect", objective="Stay honest", idempotency_key="d-fail")
+        draft = failed.create_draft(title="Disconnect", objective="Stay honest", worker_id="friday", idempotency_key="d-fail")
         with self.assertRaisesRegex(ProviderUnavailable, "disconnected"):
             failed.start(draft["id"], idempotency_key="s-fail")
         mission = failed.mission(draft["id"])

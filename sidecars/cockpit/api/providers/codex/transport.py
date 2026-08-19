@@ -149,10 +149,12 @@ class CodexSupervisorClient:
         ))
 
     def start_mission(self, *, mission_id: str, cwd: str, objective: str,
-                      idempotency_key: str) -> ProviderStartReceipt:
+                      idempotency_key: str, persona_prompt: str = "",
+                      persona_digest: str = "") -> ProviderStartReceipt:
         payload = self._request("POST", "/v1/missions/start", body={
             "mission_id": mission_id, "cwd": cwd, "objective": objective,
-            "idempotency_key": idempotency_key,
+            "idempotency_key": idempotency_key, "persona_prompt": persona_prompt,
+            "persona_digest": persona_digest,
         })
         try:
             return ProviderStartReceipt(

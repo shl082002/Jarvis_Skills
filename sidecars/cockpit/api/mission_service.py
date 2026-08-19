@@ -41,6 +41,7 @@ from providers.base import MissionProvider, ProviderUnavailable
 from providers.codex.protocol import ProtocolCompatibility, normalize_observation
 from providers.codex.transport import CodexSupervisorClient, SUPERVISOR_URL
 from store import connect
+from worker_registry import load_worker, mission_prompt, ROUTING_CONTRACT_VERSION, REPORT_CONTRACT_VERSION
 
 
 def _flag(name: str) -> bool:
@@ -120,7 +121,8 @@ class MissionService:
         finally:
             conn.close()
 
-    def create_draft(self, *, title: str, objective: str, idempotency_key: str) -> dict[str, Any]:
+    def create_draft(self, *, title: str, objective: str, worker_id: str,
+                     idempotency_key: str) -> dict[str, Any]:
         if not idempotency_key.strip():
             raise ValueError("idempotency key is required")
         digest = hashlib.sha256(f"{self.PROJECT_ID}\0{idempotency_key}".encode()).hexdigest()[:24]
@@ -128,10 +130,16 @@ class MissionService:
         conn = self._conn()
         try:
             self.ensure_project(conn)
+            registry_root = self.workroom.parent
+            if not (registry_root / ".codex/agents").is_dir():
+                registry_root = Path(__file__).resolve().parents[5]
+            worker = load_worker(registry_root, worker_id)
             mission = create_mission(
                 conn, mission_id=mission_id, project_id=self.PROJECT_ID,
                 title=title, objective=objective,
                 authority={"created_by": "principal", "idempotency_key": idempotency_key},
+                worker_id=worker["id"], routing_contract_version=ROUTING_CONTRACT_VERSION,
+                report_contract_version=REPORT_CONTRACT_VERSION,
             )
             conn.commit()
             return self._project(mission)
@@ -168,10 +176,16 @@ class MissionService:
                 expected_revision=mission["state_revision"], reason="provider request leased",
             )
             project = conn.execute("SELECT * FROM projects WHERE id=?", (mission["project_id"],)).fetchone()
+            registry_root = self.workroom.parent
+            if not (registry_root / ".codex/agents").is_dir():
+                registry_root = Path(__file__).resolve().parents[5]
+            worker = load_worker(registry_root, mission["worker_id"])
+            prompt = mission_prompt(worker, mission["objective"])
             try:
                 receipt = self.provider.start_mission(
                     mission_id=mission_id, cwd=project["working_root"],
-                    objective=mission["objective"], idempotency_key=idempotency_key,
+                    objective=prompt, idempotency_key=idempotency_key,
+                    persona_prompt=worker["persona_prompt"], persona_digest=worker["persona_digest"],
                 )
                 compatible, reason = ProtocolCompatibility(
                     receipt.protocol_version, receipt.schema_digest, receipt.initialized_user_agent
@@ -814,6 +828,9 @@ class MissionService:
             "id": mission["id"], "schema_version": mission["schema_version"],
             "project_id": mission["project_id"], "title": mission["title"],
             "objective": mission["objective"], "state": mission["state"],
+            "worker_id": mission.get("worker_id"),
+            "routing_contract_version": mission.get("routing_contract_version", 0),
+            "report_contract_version": mission.get("report_contract_version", 0),
             "effective_state": mission.get("effective_state", mission["state"]),
             "truth_reason": mission.get("truth_reason"),
             "state_revision": mission["state_revision"],

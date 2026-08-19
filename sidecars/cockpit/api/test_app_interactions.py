@@ -20,7 +20,7 @@ class InteractionRouteTests(unittest.TestCase):
                 workroom, provider=FakeCodexProvider(),
                 features=MissionFeatures(app_server_enabled=True, app_server_commands=False),
             )
-            mission = service.create_draft(title="Routes", objective="Separate authority", idempotency_key="draft")
+            mission = service.create_draft(title="Routes", objective="Separate authority", worker_id="friday", idempotency_key="draft")
             conn = service._conn()
             conn.execute("UPDATE missions SET state='running' WHERE id=?", (mission["id"],))
             bind_provider(

@@ -338,14 +338,17 @@ def create_project(conn: sqlite3.Connection, *, project_id: str, name: str, work
 
 def create_mission(conn: sqlite3.Connection, *, mission_id: str, project_id: str, title: str,
                    objective: str, task_id: str | None = None,
-                   authority: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                   authority: Mapping[str, Any] | None = None, worker_id: str | None = None,
+                   routing_contract_version: int = 0, report_contract_version: int = 0) -> dict[str, Any]:
     if not title.strip() or not objective.strip():
         raise ValueError("mission title and objective are required")
     ts = now_iso()
     conn.execute(
-        """INSERT INTO missions(id,project_id,task_id,title,objective,state,authority,created_at,updated_at)
-           VALUES (?,?,?,?,?,'draft',?,?,?) ON CONFLICT(id) DO NOTHING""",
-        (mission_id, project_id, task_id, title.strip(), objective.strip(), _json(authority or {}), ts, ts),
+        """INSERT INTO missions(id,project_id,task_id,title,objective,state,authority,created_at,updated_at,
+           worker_id,routing_contract_version,report_contract_version)
+           VALUES (?,?,?,?,?,'draft',?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING""",
+        (mission_id, project_id, task_id, title.strip(), objective.strip(), _json(authority or {}), ts, ts,
+         worker_id, routing_contract_version, report_contract_version),
     )
     row = conn.execute("SELECT * FROM missions WHERE id=?", (mission_id,)).fetchone()
     if not row:

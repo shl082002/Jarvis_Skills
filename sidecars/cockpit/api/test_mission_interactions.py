@@ -37,7 +37,7 @@ class MissionInteractionTests(unittest.TestCase):
             self.workroom, provider=self.provider,
             features=MissionFeatures(app_server_enabled=True, app_server_commands=False),
         )
-        mission = self.service.create_draft(title="Interaction", objective="Ask exactly", idempotency_key="draft-1")
+        mission = self.service.create_draft(title="Interaction", objective="Ask exactly", worker_id="friday", idempotency_key="draft-1")
         self.mission_id = mission["id"]
         conn = self.service._conn()
         conn.execute("UPDATE missions SET state='running' WHERE id=?", (self.mission_id,))

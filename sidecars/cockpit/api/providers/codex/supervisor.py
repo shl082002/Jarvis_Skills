@@ -100,7 +100,8 @@ class CodexStdioSupervisor:
                 "connection_epoch": self._epoch}
 
     def start_mission(self, *, mission_id: str, cwd: str, objective: str,
-                      idempotency_key: str) -> ProviderStartReceipt:
+                      idempotency_key: str, persona_prompt: str = "",
+                      persona_digest: str = "") -> ProviderStartReceipt:
         if self._state != "ready":
             raise RuntimeError("App Server supervisor is not ready")
         thread_result = self.request("thread/start", {
