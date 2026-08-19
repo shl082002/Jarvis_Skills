@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Mapping
 
-from providers.base import ProviderStartReceipt, ProviderUnavailable
+from providers.base import ProviderInteractionReceipt, ProviderStartReceipt, ProviderUnavailable
 
 SUPERVISOR_HOST = "127.0.0.1"
 SUPERVISOR_PORT = 5681
@@ -162,13 +162,35 @@ class CodexSupervisorClient:
         except (KeyError, TypeError) as exc:
             raise ProviderUnavailable("supervisor returned an invalid start receipt") from exc
 
+    def respond_interaction(self, *, provider_request_id: str, interaction_kind: str,
+                            response: Mapping[str, Any], idempotency_key: str) -> ProviderInteractionReceipt:
+        payload = self._request("POST", "/v1/interactions/respond", body={
+            "provider_request_id": provider_request_id, "interaction_kind": interaction_kind,
+            "response": dict(response), "idempotency_key": idempotency_key,
+        })
+        try:
+            return ProviderInteractionReceipt(
+                provider_request_id=payload["provider_request_id"],
+                connection_epoch=payload["connection_epoch"], written=bool(payload["written"]),
+                observed_ack=bool(payload.get("observed_ack", False)), receipt=str(payload.get("receipt") or ""),
+            )
+        except (KeyError, TypeError) as exc:
+            raise ProviderUnavailable("supervisor returned an invalid interaction receipt") from exc
+
+    def interactions(self, *, after: int = 0) -> Mapping[str, Any]:
+        return self._request("GET", f"/v1/interactions?after={max(0, int(after))}")
+
     def _request(self, method: str, path: str, *, body: Mapping[str, Any] | None = None,
                  authenticated: bool = True, attempts: int | None = None,
                  timeout: float | None = None) -> dict[str, Any]:
         data = json.dumps(body, separators=(",", ":")).encode() if body is not None else None
         headers = {"Content-Type": "application/json"}
         if authenticated:
-            headers["Authorization"] = f"Bearer {validate_token_file(self.token_file)}"
+            try:
+                token = validate_token_file(self.token_file)
+            except (OSError, ValueError, PermissionError) as exc:
+                raise ProviderUnavailable("supervisor authentication material is unavailable") from exc
+            headers["Authorization"] = f"Bearer {token}"
         request = urllib.request.Request(self.base_url + path, data=data, headers=headers, method=method)
         last: Exception | None = None
         request_attempts = self.attempts if attempts is None else max(1, min(int(attempts), 3))

@@ -20,7 +20,7 @@ from .protocol import (
     normalize_observation,
     parse_jsonrpc_line,
 )
-from providers.base import ProviderStartReceipt
+from providers.base import ProviderInteractionReceipt, ProviderStartReceipt
 
 
 @dataclass(frozen=True)
@@ -144,6 +144,20 @@ class CodexStdioSupervisor:
     def notify(self, method: str, params: dict[str, Any]) -> None:
         self._write({"method": method, "params": params})
 
+    def respond_interaction(self, *, provider_request_id: str, interaction_kind: str,
+                            response: dict[str, Any], idempotency_key: str) -> ProviderInteractionReceipt:
+        if self._state != "ready":
+            raise RuntimeError("App Server supervisor is not ready")
+        if interaction_kind not in {"question", "approval"}:
+            raise ValueError("interaction kind must be question or approval")
+        # A server request is answered with the exact JSON-RPC request id. Writing
+        # the frame is not the same as observing serverRequest/resolved.
+        self._write({"id": provider_request_id, "result": response})
+        return ProviderInteractionReceipt(
+            provider_request_id=provider_request_id, connection_epoch=self._epoch,
+            written=True, observed_ack=False, receipt=f"stdio-written:{provider_request_id}",
+        )
+
     def _write(self, frame: dict[str, Any]) -> None:
         process = self._process
         if process is None or process.stdin is None or process.poll() is not None:
@@ -207,6 +221,8 @@ _KNOWN_EVENTS = {
     "turn/completed", "turn/diff/updated", "turn/plan/updated", "item/started",
     "item/completed", "item/agentMessage/delta", "item/commandExecution/outputDelta",
     "item/fileChange/outputDelta", "item/fileChange/patchUpdated", "serverRequest/resolved",
+    "item/tool/requestUserInput", "item/commandExecution/requestApproval",
+    "item/fileChange/requestApproval", "item/permissions/requestApproval",
     "error", "warning",
 }
 

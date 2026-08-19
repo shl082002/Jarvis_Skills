@@ -17,10 +17,21 @@ class ProviderStartReceipt:
     observations: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
 
 
+@dataclass(frozen=True)
+class ProviderInteractionReceipt:
+    provider_request_id: str
+    connection_epoch: str
+    written: bool
+    observed_ack: bool = False
+    receipt: str = ""
+
+
 class MissionProvider(Protocol):
     def health(self) -> Mapping[str, Any]: ...
     def start_mission(self, *, mission_id: str, cwd: str, objective: str,
                       idempotency_key: str) -> ProviderStartReceipt: ...
+    def respond_interaction(self, *, provider_request_id: str, interaction_kind: str,
+                            response: Mapping[str, Any], idempotency_key: str) -> ProviderInteractionReceipt: ...
 
 
 class ProviderUnavailable(RuntimeError):

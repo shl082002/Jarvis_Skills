@@ -9,18 +9,46 @@ import secrets
 import signal
 import socket
 import threading
+import urllib.parse
 from concurrent.futures import Future
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from providers.base import ProviderStartReceipt
+from providers.base import ProviderInteractionReceipt, ProviderStartReceipt
 from providers.codex.supervisor import CodexStdioSupervisor
 from providers.codex.transport import SUPERVISOR_HOST, SUPERVISOR_PORT, validate_token_file
 
 MAX_BODY = 16 * 1024
 MAX_QUEUE = 32
+
+
+class InteractionInbox:
+    """Bounded, process-local feed of normalized provider server requests and acknowledgements."""
+
+    def __init__(self, max_items: int = 256) -> None:
+        self.max_items = max_items
+        self._items: list[dict[str, Any]] = []
+        self._sequence = 0
+        self._lock = threading.Lock()
+
+    def observe(self, observation: dict[str, Any]) -> None:
+        method = observation.get("method")
+        if method not in {
+            "item/tool/requestUserInput", "item/commandExecution/requestApproval",
+            "item/fileChange/requestApproval", "item/permissions/requestApproval",
+            "serverRequest/resolved",
+        }:
+            return
+        with self._lock:
+            self._sequence += 1
+            self._items.append({"cursor": self._sequence, "observation": observation})
+            self._items = self._items[-self.max_items:]
+
+    def after(self, cursor: int) -> dict[str, Any]:
+        with self._lock:
+            return {"cursor": self._sequence, "items": [dict(item) for item in self._items if item["cursor"] > cursor]}
 
 
 def ensure_token_file(path: Path) -> str:
@@ -92,12 +120,19 @@ class CommandQueue:
             except queue.Empty:
                 continue
             try:
-                if operation != "mission.start":
+                if operation == "mission.start":
+                    receipt: ProviderStartReceipt | ProviderInteractionReceipt = self.provider.start_mission(
+                        mission_id=payload["mission_id"], cwd=payload["cwd"],
+                        objective=payload["objective"], idempotency_key=payload["idempotency_key"],
+                    )
+                elif operation == "interaction.respond":
+                    receipt = self.provider.respond_interaction(
+                        provider_request_id=payload["provider_request_id"],
+                        interaction_kind=payload["interaction_kind"], response=payload["response"],
+                        idempotency_key=payload["idempotency_key"],
+                    )
+                else:
                     raise ValueError("unsupported operation")
-                receipt: ProviderStartReceipt = self.provider.start_mission(
-                    mission_id=payload["mission_id"], cwd=payload["cwd"],
-                    objective=payload["objective"], idempotency_key=payload["idempotency_key"],
-                )
                 result = asdict(receipt)
                 cache_key = f"{operation}:{payload['idempotency_key']}"
                 with self._lock:
@@ -162,6 +197,7 @@ class SupervisorHTTPServer(ThreadingHTTPServer):
         self.token = token
         self.commands = commands
         self.provider = provider
+        self.interactions = InteractionInbox()
         super().__init__(address, handler, bind_and_activate=True)
 
 
@@ -169,7 +205,19 @@ class Handler(BaseHTTPRequestHandler):
     server: SupervisorHTTPServer
 
     def do_GET(self) -> None:
-        if self.path != "/health":
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/v1/interactions":
+            if self.headers.get("Authorization") != f"Bearer {self.server.token}":
+                self._send(401, {"error": "authentication required"})
+                return
+            try:
+                cursor = max(0, int(urllib.parse.parse_qs(parsed.query).get("after", ["0"])[0]))
+            except ValueError:
+                self._send(400, {"error": "after must be an integer"})
+                return
+            self._send(200, self.server.interactions.after(cursor))
+            return
+        if parsed.path != "/health":
             self._send(404, {"error": "not found"})
             return
         health = dict(self.server.provider.health())
@@ -177,7 +225,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, health)
 
     def do_POST(self) -> None:
-        if self.path != "/v1/missions/start":
+        if self.path not in {"/v1/missions/start", "/v1/interactions/respond"}:
             self._send(404, {"error": "not found"})
             return
         if self.headers.get("Authorization") != f"Bearer {self.server.token}":
@@ -190,10 +238,16 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(payload, dict):
                 raise ValueError("request body must be an object")
-            required = ("mission_id", "cwd", "objective", "idempotency_key")
+            required = (("mission_id", "cwd", "objective", "idempotency_key")
+                        if self.path == "/v1/missions/start"
+                        else ("provider_request_id", "interaction_kind", "idempotency_key"))
             if any(not isinstance(payload.get(key), str) or not payload[key].strip() for key in required):
-                raise ValueError("mission_id, cwd, objective, and idempotency_key are required")
-            result = self.server.commands.submit("mission.start", payload)
+                raise ValueError("required interaction fields are missing")
+            operation = "mission.start" if self.path == "/v1/missions/start" else "interaction.respond"
+            if operation == "interaction.respond":
+                if payload["interaction_kind"] not in {"question", "approval"} or not isinstance(payload.get("response"), dict):
+                    raise ValueError("interaction kind and response are invalid")
+            result = self.server.commands.submit(operation, payload)
             self._send(200, result)
         except ValueError as exc:
             self._send(409, {"error": str(exc)})
@@ -215,7 +269,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def build_server(*, provider: Any, token_file: Path, state_file: Path,
                  host: str = SUPERVISOR_HOST, port: int = SUPERVISOR_PORT,
-                 allow_test_port: bool = False) -> SupervisorHTTPServer:
+                 allow_test_port: bool = False, interactions: InteractionInbox | None = None) -> SupervisorHTTPServer:
     if host != SUPERVISOR_HOST:
         raise ValueError("supervisor must bind to 127.0.0.1")
     if port != SUPERVISOR_PORT and not allow_test_port:
@@ -226,6 +280,8 @@ def build_server(*, provider: Any, token_file: Path, state_file: Path,
     commands = CommandQueue(provider, state_file=state_file)
     try:
         server = SupervisorHTTPServer((host, port), Handler, token=token, commands=commands, provider=provider)
+        if interactions is not None:
+            server.interactions = interactions
     except OSError as exc:
         raise RuntimeError(f"supervisor refuses occupied port {host}:{port}") from exc
     commands.start()
@@ -248,8 +304,11 @@ def run() -> None:
     token_file = Path(os.environ.get("JARVIS_CODEX_SUPERVISOR_TOKEN_FILE", workroom / "run/codex-supervisor.token"))
     state_file = Path(os.environ.get("JARVIS_CODEX_SUPERVISOR_STATE_FILE", workroom / "run/codex-supervisor-state.json"))
     os.environ["JARVIS_CODEX_SUPERVISOR_PROCESS"] = "1"
-    provider = CodexStdioSupervisor(lambda observation: None)
-    server = build_server(provider=provider, token_file=token_file, state_file=state_file)
+    interactions = InteractionInbox()
+    provider = CodexStdioSupervisor(interactions.observe)
+    server = build_server(
+        provider=provider, token_file=token_file, state_file=state_file, interactions=interactions
+    )
     try:
         provider.start()
     except Exception:

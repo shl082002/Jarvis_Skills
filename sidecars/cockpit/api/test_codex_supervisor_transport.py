@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from mission_service import MissionFeatures, configured_mission_service
-from providers.base import ProviderStartReceipt, ProviderUnavailable
+from providers.base import ProviderInteractionReceipt, ProviderStartReceipt, ProviderUnavailable
 from providers.codex.daemon import build_server, ensure_token_file, serve
 from providers.codex.protocol import PINNED_CODEX_CLI_VERSION, ProtocolCompatibility
 from providers.codex.transport import CodexSupervisorClient, validate_token_file
@@ -25,6 +25,7 @@ from providers.codex.transport import HEALTH_TIMEOUT_SECONDS, SupervisorHealthCa
 class FakeOwnedProvider:
     def __init__(self, *, delay: float = 0) -> None:
         self.starts = 0
+        self.responses = 0
         self.stopped = False
         self.delay = delay
 
@@ -43,6 +44,14 @@ class FakeOwnedProvider:
             connection_epoch="transport-test", initialized_user_agent=f"Codex Desktop/{PINNED_CODEX_CLI_VERSION}",
             schema_digest=manifest["aggregate_sha256"],
             observations=({"method": "turn/started", "params": {"threadId": f"thread-{mission_id}"}},),
+        )
+
+    def respond_interaction(self, *, provider_request_id: str, interaction_kind: str,
+                            response: dict, idempotency_key: str) -> ProviderInteractionReceipt:
+        self.responses += 1
+        return ProviderInteractionReceipt(
+            provider_request_id=provider_request_id, connection_epoch="transport-test",
+            written=True, observed_ack=False, receipt=f"stdio-written:{provider_request_id}",
         )
 
     def stop(self) -> None:
@@ -160,6 +169,33 @@ class SupervisorTransportTests(unittest.TestCase):
                 threads = list(pool.map(start, range(5)))
             self.assertEqual(set(threads), {"thread-M-concurrent"})
             self.assertEqual(provider.starts, 1)
+        finally:
+            running.close()
+
+    def test_interaction_response_is_authenticated_typed_and_idempotent(self) -> None:
+        provider = FakeOwnedProvider()
+        running = RunningServer(self.root, provider)
+        try:
+            first = running.client.respond_interaction(
+                provider_request_id="rpc-q", interaction_kind="question",
+                response={"answers": {"project": {"answers": ["AI_Con"]}}}, idempotency_key="answer-1",
+            )
+            second = running.client.respond_interaction(
+                provider_request_id="rpc-q", interaction_kind="question",
+                response={"answers": {"project": {"answers": ["AI_Con"]}}}, idempotency_key="answer-1",
+            )
+            self.assertTrue(first.written)
+            self.assertFalse(first.observed_ack)
+            self.assertEqual(second.receipt, first.receipt)
+            self.assertEqual(provider.responses, 1)
+            running.server.interactions.observe({
+                "kind": "request", "method": "item/tool/requestUserInput",
+                "payload": {"id": "rpc-next", "params": {"turnId": "turn-1"}},
+            })
+            feed = running.client.interactions(after=0)
+            self.assertEqual(feed["cursor"], 1)
+            self.assertEqual(feed["items"][0]["observation"]["method"], "item/tool/requestUserInput")
+            self.assertEqual(running.client.interactions(after=1)["items"], [])
         finally:
             running.close()
 

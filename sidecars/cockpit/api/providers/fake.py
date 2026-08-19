@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from providers.base import ProviderStartReceipt
+from providers.base import ProviderInteractionReceipt, ProviderStartReceipt
 from providers.codex.protocol import PINNED_CODEX_CLI_VERSION, ProtocolCompatibility
 
 
@@ -11,6 +11,7 @@ class FakeCodexProvider:
     def __init__(self, *, fail: Exception | None = None) -> None:
         self.fail = fail
         self.starts: dict[str, ProviderStartReceipt] = {}
+        self.responses: dict[str, ProviderInteractionReceipt] = {}
 
     def health(self) -> Mapping[str, Any]:
         return {"state": "ready" if not self.fail else "unavailable", "provider": "codex", "fake": True}
@@ -37,3 +38,17 @@ class FakeCodexProvider:
         )
         self.starts[idempotency_key] = receipt
         return receipt
+
+    def respond_interaction(self, *, provider_request_id: str, interaction_kind: str,
+                            response: Mapping[str, Any], idempotency_key: str) -> ProviderInteractionReceipt:
+        if self.fail:
+            raise self.fail
+        if interaction_kind not in {"question", "approval"}:
+            raise ValueError("interaction kind must be question or approval")
+        if idempotency_key not in self.responses:
+            self.responses[idempotency_key] = ProviderInteractionReceipt(
+                provider_request_id=provider_request_id, connection_epoch="fake-epoch-1",
+                written=True, observed_ack=True,
+                receipt=f"serverRequest/resolved:{provider_request_id}",
+            )
+        return self.responses[idempotency_key]

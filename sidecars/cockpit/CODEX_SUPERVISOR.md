@@ -41,6 +41,18 @@ the live gate.
 
 - `GET /health` — unauthenticated shallow process/protocol/queue status; no secrets.
 - `POST /v1/missions/start` — bearer-token authenticated, idempotent, bounded queue.
+- `GET /v1/interactions?after=<cursor>` — bearer-token authenticated, bounded feed
+  of normalized question/approval requests and observed resolution notifications.
+- `POST /v1/interactions/respond` — bearer-token authenticated, typed and idempotent
+  JSON-RPC response delivery. A successful transport write is not reported as an
+  observed provider acknowledgement.
+
+Questions and approvals remain disjoint. Question responses use the pinned
+`ToolRequestUserInputResponse` answers-map shape. Approvals accept only the V1
+one-shot `accept` or `decline` decision; session-wide and policy-amendment grants
+are intentionally outside this slice. Provider requests are persisted before the
+Board projects `Needs You`, and only `serverRequest/resolved` closes a non-fake
+delivery as resolved.
 
 There is no CORS response and no non-loopback bind option. The production port is
 fixed at `5681`; startup refuses if another process owns it.

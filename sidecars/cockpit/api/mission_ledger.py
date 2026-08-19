@@ -39,8 +39,13 @@ LEGAL_TRANSITIONS = {
     "cancelled": {"reported"},
     "reported": set(),
 }
-INTERACTION_STATES = frozenset({"pending", "answer_queued", "response_written", "resolved", "expired", "delivery_unknown"})
-APPROVAL_STATES = frozenset({"pending", "decision_queued", "response_written", "resolved", "expired", "delivery_unknown"})
+INTERACTION_STATES = frozenset({"pending", "queued", "sent", "resolved", "expired", "uncertain"})
+APPROVAL_STATES = frozenset({"pending", "queued", "sent", "resolved", "expired", "uncertain"})
+REQUEST_TRANSITIONS = {
+    "pending": {"queued", "expired"}, "queued": {"sent", "uncertain", "expired"},
+    "sent": {"resolved", "uncertain"}, "uncertain": {"sent", "resolved", "expired"},
+    "resolved": set(), "expired": set(),
+}
 DELIVERY_STATES = frozenset({"queued", "attempting", "written", "acknowledged", "retryable", "delivery_unknown", "failed"})
 OUTBOX_STATES = frozenset({"pending", "leased", "acknowledged", "retryable", "failed"})
 DELIVERY_TRANSITIONS = {
@@ -534,6 +539,52 @@ def create_approval(conn: sqlite3.Connection, *, approval_id: str, mission_id: s
     row = conn.execute("SELECT * FROM approval_requests WHERE binding_id=? AND provider_request_id=?",
                        (binding_id, provider_request_id)).fetchone()
     return dict(row), inserted
+
+
+def get_request(conn: sqlite3.Connection, *, kind: str, request_id: str) -> dict[str, Any] | None:
+    table = {"question": "interaction_requests", "approval": "approval_requests"}.get(kind)
+    if not table:
+        raise ValueError("interaction kind must be question or approval")
+    row = conn.execute(f"SELECT * FROM {table} WHERE id=?", (request_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def list_pending_requests(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    questions = [dict(row) | {"kind": "question"} for row in conn.execute(
+        "SELECT * FROM interaction_requests WHERE state NOT IN ('resolved','expired') ORDER BY created_at"
+    )]
+    approvals = [dict(row) | {"kind": "approval"} for row in conn.execute(
+        "SELECT * FROM approval_requests WHERE state NOT IN ('resolved','expired') ORDER BY created_at"
+    )]
+    return sorted(questions + approvals, key=lambda item: item["created_at"])
+
+
+def transition_request(conn: sqlite3.Connection, *, kind: str, request_id: str,
+                       from_state: str, to_state: str, value: Any = None,
+                       grantor: str | None = None) -> dict[str, Any]:
+    table = {"question": "interaction_requests", "approval": "approval_requests"}.get(kind)
+    if not table:
+        raise ValueError("interaction kind must be question or approval")
+    if from_state not in REQUEST_TRANSITIONS or to_state not in REQUEST_TRANSITIONS[from_state]:
+        raise ValueError("illegal request transition")
+    ts = now_iso()
+    if kind == "question":
+        updated = conn.execute(
+            f"""UPDATE {table} SET state=?,answer=COALESCE(?,answer),updated_at=?,
+                resolved_at=CASE WHEN ?='resolved' THEN ? ELSE resolved_at END WHERE id=? AND state=?""",
+            (to_state, _json(value) if value is not None else None, ts, to_state, ts, request_id, from_state),
+        )
+    else:
+        updated = conn.execute(
+            f"""UPDATE {table} SET state=?,decision=COALESCE(?,decision),grantor=COALESCE(?,grantor),
+                updated_at=?,consumed_at=CASE WHEN ?='queued' THEN ? ELSE consumed_at END,
+                resolved_at=CASE WHEN ?='resolved' THEN ? ELSE resolved_at END WHERE id=? AND state=?""",
+            (to_state, str(value) if value is not None else None, grantor, ts,
+             to_state, ts, to_state, ts, request_id, from_state),
+        )
+    if updated.rowcount != 1:
+        raise ValueError("request state conflict")
+    return dict(conn.execute(f"SELECT * FROM {table} WHERE id=?", (request_id,)).fetchone())
 
 
 def queue_delivery(conn: sqlite3.Connection, *, delivery_id: str, mission_id: str,

@@ -98,7 +98,13 @@ def compose() -> dict:
         room_state["runs"] = runs
         room_state["events"] = recent_events(wr, 24)
         room_state["missions"] = missions
-        room_state["mission_control"] = configured_mission_service(wr).health()
+        control_service = configured_mission_service(wr)
+        try:
+            control_service.sync_provider_interactions()
+        except ProviderUnavailable:
+            pass
+        room_state["needs_you"] = control_service.interactions()
+        room_state["mission_control"] = control_service.health()
         room_state["occasion"] = derive_occasion(tasks, runs)
         waiting = next((t for t in tasks if t.get("status") == "waiting_for_user"), None)
         room_state["waiting"] = waiting
@@ -122,6 +128,7 @@ def compose() -> dict:
         room_state["runs"] = []
         room_state["events"] = []
         room_state["missions"] = []
+        room_state["needs_you"] = []
         room_state["mission_control"] = {
             "enabled": False, "shadow": False, "commands": False,
             "provider": {"state": "unavailable"}, "queue_depth": 0, "inflight": 0,
@@ -179,6 +186,17 @@ class MissionStartIn(BaseModel):
     idempotency_key: str = Field(min_length=1, max_length=160)
 
 
+class QuestionAnswerIn(BaseModel):
+    answers: dict[str, list[str]]
+    idempotency_key: str = Field(min_length=1, max_length=160)
+
+
+class ApprovalDecisionIn(BaseModel):
+    decision: str
+    grantor: str = Field(default="principal", min_length=1, max_length=120)
+    idempotency_key: str = Field(min_length=1, max_length=160)
+
+
 def _missions() -> MissionService:
     return configured_mission_service(_workroom(), features=MissionFeatures.environment())
 
@@ -219,6 +237,36 @@ def mission_start(mission_id: str, body: MissionStartIn) -> dict:
     try:
         return {"ok": True, "mission": _missions().start(
             mission_id, idempotency_key=body.idempotency_key
+        )}
+    except ProviderUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.get("/api/needs-you")
+def needs_you() -> dict:
+    return {"ok": True, "items": _missions().interactions()}
+
+
+@app.post("/api/questions/{request_id}/continue")
+def question_continue(request_id: str, body: QuestionAnswerIn) -> dict:
+    try:
+        return {"ok": True, **_missions().answer_question(
+            request_id, answers=body.answers, idempotency_key=body.idempotency_key,
+        )}
+    except ProviderUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.post("/api/approvals/{request_id}/decision")
+def approval_decision(request_id: str, body: ApprovalDecisionIn) -> dict:
+    try:
+        return {"ok": True, **_missions().decide_approval(
+            request_id, decision=body.decision, grantor=body.grantor,
+            idempotency_key=body.idempotency_key,
         )}
     except ProviderUnavailable as exc:
         raise HTTPException(503, str(exc)) from exc
@@ -546,6 +594,13 @@ def runs_explain(run_id: str) -> dict:
         if not mission:
             raise HTTPException(404, "unknown mission")
         events = service.events(mission_id)
+        interactions = service.interaction_history(mission_id)
+        interaction_events = [{
+            "id": f"interaction:{item['id']}", "type": f"{item['kind']}.{item['state']}",
+            "payload": {"message": (item.get("consequence") or "Jarvis needs your answer"),
+                        "level": "needs-you", "source": "mission-ledger", "status": item["state"]},
+            "task_id": None, "run_id": run_id, "created_at": item["updated_at"],
+        } for item in interactions]
         return {
             "ok": True, "run": _mission_run(mission), "task": None, "live": None,
             "events": [{
@@ -553,7 +608,7 @@ def runs_explain(run_id: str) -> dict:
                     "message": _event_summary(event), "level": "observed",
                     "source": event["source"], "status": event["event_type"],
                 }, "task_id": None, "run_id": run_id, "created_at": event["observed_at"],
-            } for event in events],
+            } for event in events] + interaction_events,
             "report": {"path": "", "available": False}, "source": mission["source"],
             "actions": {"interrupt": {"available": False, "reason": "Phase 1 Slice 4"}},
         }
