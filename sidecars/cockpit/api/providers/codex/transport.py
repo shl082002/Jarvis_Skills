@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from providers.base import (
+    JsonRpcId,
     ProviderContinuationReceipt, ProviderInteractionReceipt, ProviderInterruptReceipt,
     ProviderStartReceipt, ProviderUnavailable,
 )
@@ -167,7 +168,7 @@ class CodexSupervisorClient:
         except (KeyError, TypeError) as exc:
             raise ProviderUnavailable("supervisor returned an invalid start receipt") from exc
 
-    def respond_interaction(self, *, provider_request_id: str, interaction_kind: str,
+    def respond_interaction(self, *, provider_request_id: JsonRpcId, interaction_kind: str,
                             response: Mapping[str, Any], idempotency_key: str) -> ProviderInteractionReceipt:
         payload = self._request("POST", "/v1/interactions/respond", body={
             "provider_request_id": provider_request_id, "interaction_kind": interaction_kind,

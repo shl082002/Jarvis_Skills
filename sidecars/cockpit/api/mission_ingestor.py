@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import suppress
+from datetime import datetime, timezone
 from typing import Any, Callable
 
 
@@ -12,6 +13,8 @@ class MissionIngestor:
         self.interval = interval
         self._task: asyncio.Task[None] | None = None
         self._lock = asyncio.Lock()
+        self.last_error: str | None = None
+        self.last_error_at: str | None = None
 
     @property
     def running(self) -> bool:
@@ -26,9 +29,12 @@ class MissionIngestor:
             async with self._lock:
                 try:
                     await asyncio.to_thread(self.sync)
-                except Exception:
-                    # Durable truth remains unchanged; next bounded poll retries.
-                    pass
+                    self.last_error = None
+                    self.last_error_at = None
+                except Exception as exc:
+                    # Cursor truth remains unchanged; expose the retrying failure.
+                    self.last_error = f"{type(exc).__name__}: {exc}"[:500]
+                    self.last_error_at = datetime.now(timezone.utc).isoformat()
             await asyncio.sleep(self.interval)
 
     async def stop(self) -> None:
@@ -38,3 +44,7 @@ class MissionIngestor:
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
+
+    def status(self) -> dict[str, Any]:
+        return {"running": self.running, "degraded": self.last_error is not None,
+                "last_error": self.last_error, "last_error_at": self.last_error_at}

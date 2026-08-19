@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from mission_ledger import bind_provider
-from mission_service import MissionFeatures, MissionService, ProviderUnavailable
+from mission_service import MissionFeatures, MissionService, ProviderUnavailable, _decode_provider_request_id
 from providers.base import ProviderInteractionReceipt
 from providers.fake import FakeCodexProvider
 
@@ -60,10 +60,11 @@ class MissionInteractionTests(unittest.TestCase):
                        "isBlocking": True, "questions": [{"id": "project", "question": "Which project?"}]},
         })
 
-    def approval(self, *, request_id: str = "rpc-a", expires_at: str | None = None) -> dict:
+    def approval(self, *, request_id: str | int = "rpc-a", expires_at: str | None = None) -> dict:
+        item_id = f"item-{request_id}" if isinstance(request_id, str) else f"item-int-{request_id}"
         return self.service.observe_request(self.mission_id, {
             "id": request_id, "method": "item/commandExecution/requestApproval", "expires_at": expires_at,
-            "params": {"threadId": "thread-1", "turnId": "turn-1", "itemId": f"item-{request_id}",
+            "params": {"threadId": "thread-1", "turnId": "turn-1", "itemId": item_id,
                        "command": "echo safe"},
         })
 
@@ -74,9 +75,31 @@ class MissionInteractionTests(unittest.TestCase):
         durable = conn.execute("SELECT provider_request_id,turn_id,item_id FROM interaction_requests").fetchone()
         conn.close()
         self.assertEqual(mission[0], "needs_input")
-        self.assertEqual(tuple(durable), ("rpc-q", "turn-1", "item-rpc-q"))
+        self.assertEqual((_decode_provider_request_id(durable[0]), durable[1], durable[2]),
+                         ("rpc-q", "turn-1", "item-rpc-q"))
         duplicate = self.question()
         self.assertEqual(duplicate["id"], question["id"])
+
+    def test_jsonrpc_integer_zero_is_lossless_and_does_not_collide_with_string_zero(self) -> None:
+        numeric = self.approval(request_id=0)
+        self.assertEqual(numeric["provider_request_id"], 0)
+        string = self.approval(request_id="0")
+        self.assertEqual(string["provider_request_id"], "0")
+        positive = self.approval(request_id=7)
+        self.assertEqual(positive["provider_request_id"], 7)
+        self.assertNotEqual(numeric["id"], string["id"])
+        conn = self.service._conn()
+        stored = conn.execute("SELECT provider_request_id FROM approval_requests ORDER BY created_at,id").fetchall()
+        conn.close()
+        self.assertEqual({_decode_provider_request_id(row[0]) for row in stored}, {0, "0", 7})
+        self.service.decide_approval(
+            numeric["id"], decision="reject", grantor="Mr. Stark", idempotency_key="numeric-zero",
+        )
+        self.assertEqual(self.provider.responses["numeric-zero"].provider_request_id, 0)
+
+    def test_boolean_jsonrpc_id_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "string or integer"):
+            self.approval(request_id=True)
 
     def test_question_continue_is_idempotent_and_approval_route_is_disjoint(self) -> None:
         question = self.question()

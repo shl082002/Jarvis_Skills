@@ -113,6 +113,8 @@ def compose() -> dict:
         room_state["missions"] = missions
         room_state["needs_you"] = control_service.interactions()
         room_state["mission_control"] = control_service.health()
+        if mission_ingestor is not None:
+            room_state["mission_control"]["ingestor"] = mission_ingestor.status()
         room_state["occasion"] = derive_occasion(tasks, runs)
         waiting = next((t for t in tasks if t.get("status") == "waiting_for_user"), None)
         room_state["waiting"] = waiting

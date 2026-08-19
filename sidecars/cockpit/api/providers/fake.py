@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any, Mapping
 
 from providers.base import (
+    JsonRpcId,
     ProviderContinuationReceipt, ProviderInteractionReceipt, ProviderInterruptReceipt,
     ProviderStartReceipt,
 )
@@ -51,7 +52,7 @@ class FakeCodexProvider:
         self.starts[idempotency_key] = receipt
         return receipt
 
-    def respond_interaction(self, *, provider_request_id: str, interaction_kind: str,
+    def respond_interaction(self, *, provider_request_id: JsonRpcId, interaction_kind: str,
                             response: Mapping[str, Any], idempotency_key: str) -> ProviderInteractionReceipt:
         if self.fail:
             raise self.fail

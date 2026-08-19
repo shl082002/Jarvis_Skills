@@ -9,7 +9,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Union
 
 from mission_ledger import (
     bind_provider,
@@ -43,6 +43,37 @@ from providers.codex.protocol import ProtocolCompatibility, normalize_observatio
 from providers.codex.transport import CodexSupervisorClient, SUPERVISOR_URL
 from store import connect
 from worker_registry import load_worker, mission_prompt, ROUTING_CONTRACT_VERSION, REPORT_CONTRACT_VERSION
+
+
+JsonRpcId = Union[str, int]
+_TYPED_REQUEST_ID_PREFIX = "jsonrpc-id-v1:"
+
+
+def _encode_provider_request_id(value: JsonRpcId) -> str:
+    """Store JSON-RPC ids without collapsing integer 0 and string "0"."""
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        raise ValueError("provider request id must be a string or integer")
+    kind = "integer" if isinstance(value, int) else "string"
+    return _TYPED_REQUEST_ID_PREFIX + json.dumps(
+        {"type": kind, "value": value}, separators=(",", ":"), sort_keys=True
+    )
+
+
+def _decode_provider_request_id(value: str) -> JsonRpcId:
+    """Decode typed ids while retaining compatibility with pre-fix string rows."""
+    if not value.startswith(_TYPED_REQUEST_ID_PREFIX):
+        return value
+    try:
+        decoded = json.loads(value[len(_TYPED_REQUEST_ID_PREFIX):])
+    except (TypeError, json.JSONDecodeError):
+        return value
+    if isinstance(decoded, Mapping) and decoded.get("type") in {"string", "integer"}:
+        raw = decoded.get("value")
+        if decoded["type"] == "string" and isinstance(raw, str):
+            return raw
+        if decoded["type"] == "integer" and isinstance(raw, int) and not isinstance(raw, bool):
+            return raw
+    return value
 
 
 def _flag(name: str) -> bool:
@@ -290,9 +321,9 @@ class MissionService:
         if not kind:
             raise ValueError("observation is not a supported interaction request")
         raw_request_id = observation.get("id")
-        request_id = raw_request_id if isinstance(raw_request_id, str) else ""
+        request_id = _encode_provider_request_id(raw_request_id)
         params = observation.get("params")
-        if not request_id or not isinstance(params, Mapping):
+        if not isinstance(params, Mapping):
             raise ValueError("provider request id and params are required")
         conn = self._conn()
         try:
@@ -383,74 +414,107 @@ class MissionService:
             conn.commit()
         conn.close()
         for item in items:
-            normalized = item.get("observation") if isinstance(item, Mapping) else None
-            if not isinstance(normalized, Mapping):
-                continue
-            cursor = int(item.get("cursor") or 0)
-            epoch = str(normalized.get("connection_epoch") or "unknown")
-            if not gap and cursor_state and cursor_state["connection_epoch"] == epoch and cursor <= cursor_state["cursor"]:
-                continue
-            observed += 1
-            raw = normalized.get("payload")
-            if not isinstance(raw, Mapping):
-                continue
-            method = str(normalized.get("method") or "")
-            params = raw.get("params") if isinstance(raw.get("params"), Mapping) else {}
-            conn = self._conn()
+            cursor = 0
+            epoch = feed_epoch or "unknown"
+            method = ""
+            mission_id: str | None = None
             try:
-                if method == "serverRequest/resolved":
-                    provider_request_id = str(params.get("requestId") or "")
-                    binding = conn.execute(
-                        "SELECT mission_id FROM provider_bindings WHERE provider_thread_id=?",
-                        (params.get("threadId"),),
-                    ).fetchone()
-                    if binding and provider_request_id:
-                        conn.close()
-                        self.observe_resolution(binding["mission_id"], provider_request_id)
-                        cursor_conn = self._conn()
-                        if not gap:
-                            update_provider_cursor(cursor_conn, provider="codex", connection_epoch=epoch, cursor=cursor,
-                                                   oldest_cursor=oldest)
-                            cursor_conn.commit()
-                            cursor_state = {"connection_epoch": epoch, "cursor": cursor}
-                        cursor_conn.close()
-                        persisted += 1
-                        continue
-                binding = conn.execute(
-                    "SELECT id,mission_id,connection_epoch FROM provider_bindings WHERE provider_thread_id=?",
-                    (normalized.get("thread_id"),),
-                ).fetchone()
-            finally:
+                if not isinstance(item, Mapping):
+                    raise ValueError("feed item must be an object")
+                raw_cursor = item.get("cursor")
+                if isinstance(raw_cursor, bool) or not isinstance(raw_cursor, int) or raw_cursor <= 0:
+                    raise ValueError("feed item cursor must be a positive integer")
+                cursor = raw_cursor
+                normalized = item.get("observation")
+                if not isinstance(normalized, Mapping):
+                    raise ValueError("feed observation must be an object")
+                epoch = str(normalized.get("connection_epoch") or feed_epoch or "unknown")
+                if (not gap and cursor_state and cursor_state["connection_epoch"] == epoch
+                        and cursor <= cursor_state["cursor"]):
+                    continue
+                observed += 1
+                raw = normalized.get("payload")
+                if not isinstance(raw, Mapping):
+                    raise ValueError("feed observation payload must be an object")
+                method = str(normalized.get("method") or "")
+                params = raw.get("params") if isinstance(raw.get("params"), Mapping) else {}
+                lookup = self._conn()
                 try:
-                    conn.close()
-                except Exception:
-                    pass
-            if binding:
-                if method == "turn/started" and epoch != "unknown":
-                    reconcile_conn = self._conn()
-                    ts = datetime.now(timezone.utc).isoformat()
-                    reconcile_conn.execute("""UPDATE provider_bindings SET connection_state='connected',
-                         recovery_state='clean',connection_epoch=?,reconciled_epoch=?,reconciled_at=?,
-                         last_contact_at=?,reconciliation_reason=NULL,updated_at=? WHERE id=?""",
-                         (epoch, epoch, ts, ts, ts, binding["id"]))
-                    reconcile_conn.execute("UPDATE missions SET reconciliation_state='clean' WHERE id=?",
-                                           (binding["mission_id"],))
-                    reconcile_conn.commit(); reconcile_conn.close()
-                if method in {
-                    "item/tool/requestUserInput", "item/commandExecution/requestApproval",
-                    "item/fileChange/requestApproval", "item/permissions/requestApproval",
-                }:
-                    self.observe_request(binding["mission_id"], raw)
-                else:
-                    self._observe_async_event(binding["mission_id"], binding["id"], normalized)
-                persisted += 1
+                    binding = lookup.execute(
+                        "SELECT id,mission_id,connection_epoch FROM provider_bindings WHERE provider_thread_id=?",
+                        (normalized.get("thread_id") or params.get("threadId"),),
+                    ).fetchone()
+                finally:
+                    lookup.close()
+                mission_id = binding["mission_id"] if binding else None
+                if method == "serverRequest/resolved" and binding:
+                    raw_resolved_id = params.get("requestId")
+                    _encode_provider_request_id(raw_resolved_id)  # validate before lookup
+                    self.observe_resolution(binding["mission_id"], raw_resolved_id)
+                    persisted += 1
+                elif binding:
+                    if method == "turn/started" and epoch != "unknown":
+                        reconcile_conn = self._conn()
+                        ts = datetime.now(timezone.utc).isoformat()
+                        reconcile_conn.execute("""UPDATE provider_bindings SET connection_state='connected',
+                             recovery_state='clean',connection_epoch=?,reconciled_epoch=?,reconciled_at=?,
+                             last_contact_at=?,reconciliation_reason=NULL,updated_at=? WHERE id=?""",
+                             (epoch, epoch, ts, ts, ts, binding["id"]))
+                        reconcile_conn.execute("UPDATE missions SET reconciliation_state='clean' WHERE id=?",
+                                               (binding["mission_id"],))
+                        reconcile_conn.commit(); reconcile_conn.close()
+                    if method in {
+                        "item/tool/requestUserInput", "item/commandExecution/requestApproval",
+                        "item/fileChange/requestApproval", "item/permissions/requestApproval",
+                    }:
+                        self.observe_request(binding["mission_id"], raw)
+                    else:
+                        self._observe_async_event(binding["mission_id"], binding["id"], normalized)
+                    persisted += 1
+            except Exception as exc:
+                # A cursor can advance only after the failed item is durably quarantined.
+                # Items without a usable cursor remain retryable and stop this batch.
+                if cursor <= 0:
+                    self._record_ingestion_failure(
+                        epoch=epoch, cursor=after, method=method, mission_id=mission_id,
+                        item=item, error=exc,
+                    )
+                    raise
+                self._record_ingestion_failure(
+                    epoch=epoch, cursor=cursor, method=method, mission_id=mission_id,
+                    item=item, error=exc,
+                )
             if not gap:
-                conn = self._conn()
-                update_provider_cursor(conn, provider="codex", connection_epoch=epoch, cursor=cursor,
+                cursor_conn = self._conn()
+                update_provider_cursor(cursor_conn, provider="codex", connection_epoch=epoch, cursor=cursor,
                                        oldest_cursor=oldest)
-                conn.commit(); conn.close()
+                cursor_conn.commit(); cursor_conn.close()
                 cursor_state = {"connection_epoch": epoch, "cursor": cursor}
         return {"observed": observed, "persisted": persisted}
+
+    def _record_ingestion_failure(self, *, epoch: str, cursor: int, method: str,
+                                  mission_id: str | None, item: Any, error: Exception) -> None:
+        sanitized = f"{type(error).__name__}: {error}"[:500]
+        digest = hashlib.sha256(json.dumps(item, sort_keys=True, default=str).encode()).hexdigest()
+        conn = self._conn()
+        try:
+            conn.execute(
+                """INSERT INTO provider_ingestion_failures(provider,connection_epoch,cursor,method,
+                   mission_id,error,payload_digest,created_at) VALUES ('codex',?,?,?,?,?,?,?)
+                   ON CONFLICT(provider,connection_epoch,cursor) DO UPDATE SET
+                   method=excluded.method,mission_id=COALESCE(excluded.mission_id,mission_id),
+                   error=excluded.error,payload_digest=excluded.payload_digest""",
+                (epoch, cursor, method, mission_id, sanitized, digest, datetime.now(timezone.utc).isoformat()),
+            )
+            if mission_id:
+                ts = datetime.now(timezone.utc).isoformat()
+                conn.execute("""UPDATE provider_bindings SET recovery_state='needed',
+                             reconciliation_reason='provider_ingestion_failure',updated_at=? WHERE mission_id=?""",
+                             (ts, mission_id))
+                conn.execute("UPDATE missions SET reconciliation_state='needed' WHERE id=?", (mission_id,))
+            conn.commit()
+        finally:
+            conn.close()
 
     def ingest_once(self) -> dict[str, int]:
         result = self.sync_provider_interactions()
@@ -770,13 +834,17 @@ class MissionService:
         provider_decision = "accept" if decision == "approve" else "decline"
         return self._respond("approval", request_id, {"decision": provider_decision}, idempotency_key, grantor)
 
-    def observe_resolution(self, mission_id: str, provider_request_id: str) -> dict[str, Any]:
+    def observe_resolution(self, mission_id: str, provider_request_id: JsonRpcId) -> dict[str, Any]:
+        encoded_request_id = _encode_provider_request_id(provider_request_id)
         conn = self._conn()
         try:
             for kind, table in (("question", "interaction_requests"), ("approval", "approval_requests")):
                 row = conn.execute(
-                    f"SELECT * FROM {table} WHERE mission_id=? AND provider_request_id=?",
-                    (mission_id, provider_request_id),
+                    f"""SELECT * FROM {table} WHERE mission_id=?
+                       AND provider_request_id IN (?,?) ORDER BY provider_request_id=? DESC LIMIT 1""",
+                    (mission_id, encoded_request_id,
+                     provider_request_id if isinstance(provider_request_id, str) else encoded_request_id,
+                     encoded_request_id),
                 ).fetchone()
                 if row:
                     current = dict(row)
@@ -799,7 +867,7 @@ class MissionService:
                             )
                         transition_delivery(
                             conn, delivery_id=current_delivery["id"], from_state="written", to_state="acknowledged",
-                            provider_receipt=f"serverRequest/resolved:{provider_request_id}",
+                            provider_receipt=f"serverRequest/resolved:{json.dumps(provider_request_id)}",
                         )
                     outbox = conn.execute(
                         """SELECT * FROM mission_outbox WHERE mission_id=? AND operation=?
@@ -851,7 +919,9 @@ class MissionService:
             outbox, _ = enqueue_outbox(
                 conn, mission_id=request["mission_id"], operation=f"{kind}.respond",
                 idempotency_key=idempotency_key,
-                payload={"request_id": request_id, "provider_request_id": request["provider_request_id"], "response": response},
+                payload={"request_id": request_id,
+                         "provider_request_id": _decode_provider_request_id(request["provider_request_id"]),
+                         "response": response},
             )
             request = transition_request(
                 conn, kind=kind, request_id=request_id, from_state="pending", to_state="queued",
@@ -864,7 +934,7 @@ class MissionService:
             conn.commit()
             try:
                 receipt = self.provider.respond_interaction(
-                    provider_request_id=request["provider_request_id"], interaction_kind=kind,
+                    provider_request_id=_decode_provider_request_id(request["provider_request_id"]), interaction_kind=kind,
                     response=response, idempotency_key=idempotency_key,
                 )
             except Exception as exc:
@@ -914,6 +984,7 @@ class MissionService:
             "id", "mission_id", "provider_request_id", "turn_id", "item_id", "state",
             "expires_at", "created_at", "updated_at", "resolved_at",
         )}
+        projected["provider_request_id"] = _decode_provider_request_id(request["provider_request_id"])
         projected["kind"] = kind
         if kind == "question":
             projected["question"] = json.loads(request.get("question") or "{}")
@@ -942,11 +1013,15 @@ class MissionService:
                 "reconciliation_count": conn.execute(
                     "SELECT COUNT(*) FROM missions WHERE reconciliation_state='needed'"
                 ).fetchone()[0],
+                "ingestion_failure_count": conn.execute(
+                    "SELECT COUNT(*) FROM provider_ingestion_failures WHERE resolved_at IS NULL"
+                ).fetchone()[0],
             }
         finally:
             conn.close()
         provider = dict(self.provider.health())
-        recovery_clear = counts["orphan_count"] == 0 and counts["reconciliation_count"] == 0
+        recovery_clear = (counts["orphan_count"] == 0 and counts["reconciliation_count"] == 0
+                          and counts["ingestion_failure_count"] == 0)
         provider_ready = provider.get("state") == "ready" and (
             provider.get("age_seconds") is None or float(provider.get("age_seconds") or 0) <= 2.0
         )
@@ -956,6 +1031,8 @@ class MissionService:
             reason = "Mission commands are safely off; direct discussion and legacy dispatch remain available."
         elif not provider_ready:
             reason = "The Codex provider is not freshly ready."
+        elif counts["ingestion_failure_count"]:
+            reason = "Provider ingestion is degraded; quarantined evidence requires review."
         elif not recovery_clear:
             reason = "Mission recovery must be reconciled before new delegated work."
         else:

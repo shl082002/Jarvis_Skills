@@ -21,6 +21,7 @@ from .protocol import (
     parse_jsonrpc_line,
 )
 from providers.base import (
+    JsonRpcId,
     ProviderContinuationReceipt, ProviderInteractionReceipt, ProviderInterruptReceipt,
     ProviderStartReceipt,
 )
@@ -149,7 +150,7 @@ class CodexStdioSupervisor:
     def notify(self, method: str, params: dict[str, Any]) -> None:
         self._write({"method": method, "params": params})
 
-    def respond_interaction(self, *, provider_request_id: str, interaction_kind: str,
+    def respond_interaction(self, *, provider_request_id: JsonRpcId, interaction_kind: str,
                             response: dict[str, Any], idempotency_key: str) -> ProviderInteractionReceipt:
         if self._state != "ready":
             raise RuntimeError("App Server supervisor is not ready")

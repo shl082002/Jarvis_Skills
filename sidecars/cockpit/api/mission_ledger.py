@@ -231,6 +231,18 @@ CREATE TABLE IF NOT EXISTS provider_event_cursors (
   cursor INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS provider_ingestion_failures (
+  provider TEXT NOT NULL,
+  connection_epoch TEXT NOT NULL,
+  cursor INTEGER NOT NULL,
+  method TEXT NOT NULL DEFAULT '',
+  mission_id TEXT,
+  error TEXT NOT NULL,
+  payload_digest TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  resolved_at TEXT,
+  PRIMARY KEY(provider, connection_epoch, cursor)
+);
 CREATE INDEX IF NOT EXISTS mission_events_cursor ON mission_events(mission_id, id);
 CREATE INDEX IF NOT EXISTS mission_outbox_ready ON mission_outbox(state, available_at);
 """

@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Protocol
+from typing import Any, Mapping, Protocol, Union
+
+
+JsonRpcId = Union[str, int]
 
 
 @dataclass(frozen=True)
@@ -19,7 +22,7 @@ class ProviderStartReceipt:
 
 @dataclass(frozen=True)
 class ProviderInteractionReceipt:
-    provider_request_id: str
+    provider_request_id: JsonRpcId
     connection_epoch: str
     written: bool
     observed_ack: bool = False
@@ -49,7 +52,7 @@ class MissionProvider(Protocol):
     def start_mission(self, *, mission_id: str, cwd: str, objective: str,
                       idempotency_key: str, persona_prompt: str = "",
                       persona_digest: str = "") -> ProviderStartReceipt: ...
-    def respond_interaction(self, *, provider_request_id: str, interaction_kind: str,
+    def respond_interaction(self, *, provider_request_id: JsonRpcId, interaction_kind: str,
                             response: Mapping[str, Any], idempotency_key: str) -> ProviderInteractionReceipt: ...
     def interrupt_mission(self, *, thread_id: str, turn_id: str,
                           idempotency_key: str) -> ProviderInterruptReceipt: ...
