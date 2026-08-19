@@ -16,6 +16,7 @@ from watchfiles import Change
 from beat import write_beat
 from compat import compatibility_summary, normalize_pcr_link, tracker_is_legacy_read_only
 from dispatch import deploy_run, explain_run, read_dispatch, stop_run, write_principal_reply
+from desktop_fallback import prepare_desktop_fallback
 from gauntlet_flag import read_gauntlet, set_gauntlet
 from morning_open import read_morning, set_morning
 from mode import write_mode
@@ -213,6 +214,11 @@ class MissionReportIn(BaseModel):
     receipt_id: str = Field(min_length=1, max_length=240)
 
 
+class DesktopFallbackIn(BaseModel):
+    continuation: str = Field(default="", max_length=4000)
+    open_desktop: bool = True
+
+
 def _missions() -> MissionService:
     return configured_mission_service(_workroom(), features=MissionFeatures.environment())
 
@@ -326,6 +332,23 @@ def mission_report(mission_id: str, body: MissionReportIn) -> dict:
         )}
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
+
+
+@app.post("/api/missions/{mission_id}/desktop-fallback")
+def mission_desktop_fallback(mission_id: str, body: DesktopFallbackIn) -> dict:
+    service = _missions()
+    mission = service.mission(mission_id)
+    project_row = service.project_for_mission(mission_id)
+    if not mission or not project_row:
+        raise HTTPException(404, "unknown mission")
+    try:
+        handoff = prepare_desktop_fallback(
+            mission=mission, project=project_row, reports=service.reports(mission_id),
+            continuation=body.continuation, open_folder=body.open_desktop,
+        )
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return {"ok": True, "handoff": handoff}
 
 
 class BeatIn(BaseModel):

@@ -108,6 +108,17 @@ class MissionService:
         finally:
             conn.close()
 
+    def project_for_mission(self, mission_id: str) -> dict[str, Any] | None:
+        conn = self._conn()
+        try:
+            mission = get_mission(conn, mission_id)
+            if not mission:
+                return None
+            row = conn.execute("SELECT * FROM projects WHERE id=?", (mission["project_id"],)).fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
     def create_draft(self, *, title: str, objective: str, idempotency_key: str) -> dict[str, Any]:
         if not idempotency_key.strip():
             raise ValueError("idempotency key is required")

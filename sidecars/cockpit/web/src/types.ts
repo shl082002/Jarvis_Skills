@@ -59,6 +59,14 @@ export type RunEvent = { id: number; type: string; payload: { message?: string; 
 export type StructuredReport = { id: string; mission_id: string; kind: "worker" | "synthesized"; content: { summary: string; outcome: string; evidence: string[]; remaining: string }; provenance: Record<string, unknown>; receipt_id: string; created_at: string };
 export type RunExplain = { ok: boolean; run: AgentRun; task: ControlTask | null; live: LiveAgent | null; events: RunEvent[]; report: { path: string; available: boolean; status?: "available" | "missing"; items?: StructuredReport[]; synthesized?: StructuredReport | null }; source?: string; actions?: { interrupt?: { available: boolean; reason: string }; continue?: { available: boolean; reason: string } } };
 
+export type DesktopHandoff = {
+  mode: "new-desktop-task-fallback"; same_thread_attachment: "unproven"; seamless_takeover: false;
+  project: { id: string; name: string; working_root: string; repository_root: string };
+  identity: { mission_id: string; project_id: string; provider_thread_id: string | null; current_turn_id: string | null };
+  status: string; report: { status: string; truth: string; receipt_id: string | null };
+  continuation_prompt: string; desktop: { requested: boolean; opened: boolean; error: string };
+};
+
 export type MissionProjection = {
   id: string; schema_version: number; project_id: string; title: string; objective: string;
   state: string; state_revision: number; reconciliation_state: string;
