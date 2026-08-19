@@ -15,6 +15,29 @@ from providers.codex.daemon import ensure_token_file
 from providers.fake import FakeCodexProvider
 
 
+class TurnStartedReplayProvider(FakeCodexProvider):
+    def __init__(self, *, thread_id: str, turn_id: str) -> None:
+        super().__init__()
+        self.thread_id = thread_id
+        self.turn_id = turn_id
+
+    def health(self) -> dict:
+        return {"state": "ready", "provider": "codex", "connection_epoch": "E-new"}
+
+    def interactions(self, *, after: int = 0) -> dict:
+        raw = {"method": "turn/started", "params": {
+            "threadId": self.thread_id, "turn": {"id": self.turn_id, "status": "inProgress"},
+        }}
+        item = {"cursor": 1, "observation": {
+            "schema_version": 1, "source": "codex-app-server", "connection_epoch": "E-new",
+            "kind": "notification", "method": "turn/started", "thread_id": self.thread_id,
+            "turn_id": self.turn_id, "item_id": None, "dedupe_key": "historical-turn-started",
+            "payload": raw,
+        }}
+        return {"cursor": 1, "oldest_cursor": 1, "connection_epoch": "E-new",
+                "items": [item] if after < 1 else []}
+
+
 class RecoveryResolutionTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory(); self.workroom = Path(self.tmp.name) / ".jarvis"
@@ -104,15 +127,25 @@ class RecoveryResolutionTests(unittest.TestCase):
             self.service.decide_approval(
                 approval["id"], decision="approve", grantor="principal", idempotency_key="delivery-zero",
             )
+        self.service.provider = TurnStartedReplayProvider(
+            thread_id=f"thread-{draft['id']}", turn_id=f"turn-{draft['id']}",
+        )
         conn = self.service._conn()
         conn.execute("UPDATE missions SET reconciliation_state='needed' WHERE id=?", (draft["id"],))
-        conn.execute("""UPDATE provider_bindings SET connection_state='connected',recovery_state='clean',
-                     reconciliation_reason=NULL WHERE mission_id=?""", (draft["id"],))
+        conn.execute("""UPDATE provider_bindings SET connection_state='connected',recovery_state='needed',
+                     reconciliation_reason='provider_epoch_changed',reconciled_epoch='E-new'
+                     WHERE mission_id=?""", (draft["id"],))
         conn.commit(); conn.close()
+
+        # A replayed/new-epoch turn start is historical evidence, not proof that
+        # the uncertain approval response was delivered.
+        self.service.sync_provider_interactions()
+        self.service.refresh_recovery_truth()
 
         projected = self.service.mission(draft["id"])
         self.assertEqual(projected["effective_state"], "recovery_required")
-        self.assertEqual(projected["recovery_state"], "clean")
+        self.assertEqual(projected["recovery_state"], "needed")
+        self.assertEqual(projected["truth_reason"], "interaction_delivery_uncertain")
         self.assertTrue(cockpit_app._recovery_action(projected)["available"])
         self.assertFalse(self.service.health()["default_path"]["safe"])
 

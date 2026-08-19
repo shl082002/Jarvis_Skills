@@ -123,6 +123,28 @@ class MissionService:
     def _conn(self) -> sqlite3.Connection:
         return connect(self.workroom)
 
+    @staticmethod
+    def _has_unresolved_interaction_debt(conn: sqlite3.Connection, mission_id: str) -> bool:
+        request_debt = conn.execute(
+            """SELECT 1 FROM (
+                 SELECT mission_id,state FROM interaction_requests
+                 UNION ALL SELECT mission_id,state FROM approval_requests
+               ) WHERE mission_id=? AND state='uncertain' LIMIT 1""",
+            (mission_id,),
+        ).fetchone()
+        delivery_debt = conn.execute(
+            """SELECT 1 FROM interaction_deliveries WHERE mission_id=?
+               AND state IN ('retryable','delivery_unknown') LIMIT 1""",
+            (mission_id,),
+        ).fetchone()
+        outbox_debt = conn.execute(
+            """SELECT 1 FROM mission_outbox WHERE mission_id=?
+               AND operation IN ('question.respond','approval.respond')
+               AND state IN ('pending','leased','retryable') LIMIT 1""",
+            (mission_id,),
+        ).fetchone()
+        return bool(request_debt or delivery_debt or outbox_debt)
+
     def ensure_project(self, conn: sqlite3.Connection) -> dict[str, Any]:
         workspace = self.workroom.parent
         project = create_project(
@@ -456,12 +478,22 @@ class MissionService:
                     if method == "turn/started" and epoch != "unknown":
                         reconcile_conn = self._conn()
                         ts = datetime.now(timezone.utc).isoformat()
-                        reconcile_conn.execute("""UPDATE provider_bindings SET connection_state='connected',
-                             recovery_state='clean',connection_epoch=?,reconciled_epoch=?,reconciled_at=?,
-                             last_contact_at=?,reconciliation_reason=NULL,updated_at=? WHERE id=?""",
-                             (epoch, epoch, ts, ts, ts, binding["id"]))
-                        reconcile_conn.execute("UPDATE missions SET reconciliation_state='clean' WHERE id=?",
-                                               (binding["mission_id"],))
+                        if self._has_unresolved_interaction_debt(reconcile_conn, binding["mission_id"]):
+                            reconcile_conn.execute("""UPDATE provider_bindings SET connection_state='connected',
+                                 recovery_state='needed',connection_epoch=?,last_contact_at=?,
+                                 reconciliation_reason='interaction_delivery_uncertain',updated_at=? WHERE id=?""",
+                                 (epoch, ts, ts, binding["id"]))
+                            reconcile_conn.execute(
+                                "UPDATE missions SET reconciliation_state='needed' WHERE id=?",
+                                (binding["mission_id"],),
+                            )
+                        else:
+                            reconcile_conn.execute("""UPDATE provider_bindings SET connection_state='connected',
+                                 recovery_state='clean',connection_epoch=?,reconciled_epoch=?,reconciled_at=?,
+                                 last_contact_at=?,reconciliation_reason=NULL,updated_at=? WHERE id=?""",
+                                 (epoch, epoch, ts, ts, ts, binding["id"]))
+                            reconcile_conn.execute("UPDATE missions SET reconciliation_state='clean' WHERE id=?",
+                                                   (binding["mission_id"],))
                         reconcile_conn.commit(); reconcile_conn.close()
                     if method in {
                         "item/tool/requestUserInput", "item/commandExecution/requestApproval",
@@ -544,6 +576,19 @@ class MissionService:
                              reconciliation_reason='provider_epoch_changed',updated_at=?
                              WHERE {active} AND COALESCE(reconciled_epoch,'')<>?""", (ts, epoch))
                 conn.execute("UPDATE missions SET reconciliation_state='needed' WHERE id IN (SELECT mission_id FROM provider_bindings WHERE recovery_state='needed')")
+            debt_rows = conn.execute("""SELECT DISTINCT mission_id FROM mission_outbox
+                WHERE operation IN ('question.respond','approval.respond')
+                AND state IN ('pending','leased','retryable')
+                UNION SELECT DISTINCT mission_id FROM interaction_deliveries
+                WHERE state IN ('retryable','delivery_unknown')
+                UNION SELECT DISTINCT mission_id FROM interaction_requests WHERE state='uncertain'
+                UNION SELECT DISTINCT mission_id FROM approval_requests WHERE state='uncertain'""").fetchall()
+            for debt in debt_rows:
+                conn.execute("""UPDATE provider_bindings SET recovery_state='needed',
+                             reconciliation_reason='interaction_delivery_uncertain',updated_at=?
+                             WHERE mission_id=?""", (ts, debt["mission_id"]))
+                conn.execute("UPDATE missions SET reconciliation_state='needed' WHERE id=?",
+                             (debt["mission_id"],))
             conn.commit()
         finally:
             conn.close()
