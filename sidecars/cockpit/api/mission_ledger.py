@@ -617,3 +617,44 @@ def reconstruct_missions(conn: sqlite3.Connection) -> list[dict[str, Any]]:
             item["reconciliation_reason"] = None
         result.append(item)
     return result
+
+
+def list_projects(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    return [dict(row) for row in conn.execute("SELECT * FROM projects ORDER BY name,id")]
+
+
+def get_mission(conn: sqlite3.Connection, mission_id: str) -> dict[str, Any] | None:
+    row = conn.execute(
+        """SELECT m.*,b.id AS binding_id,b.provider,b.provider_thread_id,b.current_turn_id,
+           b.previous_turn_id,b.protocol_version,b.connection_state,b.recovery_state
+           FROM missions m LEFT JOIN provider_bindings b ON b.mission_id=m.id WHERE m.id=?""",
+        (mission_id,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def list_missions(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    return [dict(row) for row in conn.execute(
+        """SELECT m.*,b.id AS binding_id,b.provider,b.provider_thread_id,b.current_turn_id,
+           b.previous_turn_id,b.protocol_version,b.connection_state,b.recovery_state
+           FROM missions m LEFT JOIN provider_bindings b ON b.mission_id=m.id
+           ORDER BY m.updated_at DESC"""
+    )]
+
+
+def list_mission_events(conn: sqlite3.Connection, mission_id: str, *, after: int = 0,
+                        limit: int = 200) -> list[dict[str, Any]]:
+    limit = max(1, min(int(limit), 500))
+    rows = conn.execute(
+        """SELECT * FROM mission_events WHERE mission_id=? AND id>? ORDER BY id LIMIT ?""",
+        (mission_id, max(0, int(after)), limit),
+    ).fetchall()
+    result = []
+    for row in rows:
+        item = dict(row)
+        try:
+            item["payload"] = json.loads(item["payload"])
+        except json.JSONDecodeError:
+            item["payload"] = {"unavailable": "stored payload is malformed"}
+        result.append(item)
+    return result

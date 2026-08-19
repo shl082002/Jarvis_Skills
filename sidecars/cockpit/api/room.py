@@ -36,5 +36,15 @@ class Room:
         for ws in dead:
             await self.leave(ws)
 
+    async def close_all(self, code: int = 1001) -> None:
+        async with self._lock:
+            clients = list(self._clients)
+            self._clients.clear()
+        for ws in clients:
+            try:
+                await ws.close(code=code)
+            except Exception:
+                pass
+
 
 room = Room()

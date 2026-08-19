@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -9,7 +10,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from watchfiles import Change, awatch
+from watchfiles import Change
 
 from beat import write_beat
 from compat import compatibility_summary, normalize_pcr_link, tracker_is_legacy_read_only
@@ -17,6 +18,7 @@ from dispatch import deploy_run, explain_run, read_dispatch, stop_run, write_pri
 from gauntlet_flag import read_gauntlet, set_gauntlet
 from morning_open import read_morning, set_morning
 from mode import write_mode
+from mission_service import MissionFeatures, MissionService, ProviderUnavailable
 from project import project
 from room import room
 from services import control, list_services
@@ -33,12 +35,33 @@ from store import (
     upsert_run,
 )
 from tracker_sync import export_tracker, import_tracker_if_empty
+from workroom_watcher import SharedWorkroomWatcher
 
 WORKROOM = Path(os.environ.get("JARVIS_WORKROOM", "")).expanduser()
 WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 BOARD_PORT = os.environ.get("COCKPIT_PORT") or os.environ.get("HEIMDALL_PORT") or "3847"
 
-app = FastAPI(title="Jarvis Mission Control", docs_url=None, redoc_url=None)
+shared_watcher: SharedWorkroomWatcher | None = None
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    global shared_watcher
+    if WORKROOM.is_dir():
+        shared_watcher = SharedWorkroomWatcher(
+            WORKROOM, watch_filter=_watch_filter, snapshot=compose, publish=room.broadcast
+        )
+        await shared_watcher.start()
+    try:
+        yield
+    finally:
+        if shared_watcher:
+            await shared_watcher.stop()
+            shared_watcher = None
+        await room.close_all()
+
+
+app = FastAPI(title="Jarvis Mission Control", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -67,10 +90,14 @@ def compose() -> dict:
     if wr:
         _ensure_store(wr)
         tasks = list_tasks(wr)
-        runs = list_runs(wr)
+        missions = MissionService(wr).missions()
+        mission_runs = [_mission_run(item) for item in missions if item["state"] != "draft"]
+        runs = [*list_runs(wr), *mission_runs]
         room_state["tasks"] = tasks
         room_state["runs"] = runs
         room_state["events"] = recent_events(wr, 24)
+        room_state["missions"] = missions
+        room_state["mission_control"] = MissionService(wr).health()
         room_state["occasion"] = derive_occasion(tasks, runs)
         waiting = next((t for t in tasks if t.get("status") == "waiting_for_user"), None)
         room_state["waiting"] = waiting
@@ -93,6 +120,12 @@ def compose() -> dict:
         room_state["tasks"] = []
         room_state["runs"] = []
         room_state["events"] = []
+        room_state["missions"] = []
+        room_state["mission_control"] = {
+            "enabled": False, "shadow": False, "commands": False,
+            "provider": {"state": "unavailable"}, "queue_depth": 0, "inflight": 0,
+            "retries": 0, "orphan_count": 0, "reconciliation_count": 0,
+        }
         room_state["occasion"] = "away"
         room_state["waiting"] = None
         room_state["service_board"] = {"items": []}
@@ -105,6 +138,26 @@ def compose() -> dict:
     return room_state
 
 
+def _mission_run(mission: dict) -> dict:
+    statuses = {
+        "start_queued": "queued", "starting": "queued", "running": "running",
+        "needs_input": "waiting_for_user", "interrupt_queued": "running",
+        "interrupting": "running", "interrupted": "stopped",
+        "continue_queued": "queued", "continuing": "running", "completing": "running",
+        "completed": "done", "reported": "done", "failed": "failed",
+        "cancelled": "stopped", "uncertain": "unknown", "orphaned": "unknown",
+    }
+    return {
+        "id": f"mission:{mission['id']}", "mission_id": mission["id"], "task_id": None,
+        "agent_id": "jarvis", "role": "mission supervisor", "mission": mission["objective"],
+        "phase": "provider control", "status": statuses.get(mission["state"], "unknown"),
+        "report_path": "", "started_at": mission["created_at"],
+        "last_beat_at": mission["last_observed_at"] or mission["updated_at"],
+        "ended_at": mission["terminal_at"], "source": mission["source"],
+        "provider_state": mission["state"],
+    }
+
+
 @app.get("/api/health")
 def health() -> dict:
     return {"ok": True, "workroom": str(WORKROOM) if WORKROOM else ""}
@@ -113,6 +166,63 @@ def health() -> dict:
 @app.get("/api/state")
 def state() -> dict:
     return compose()
+
+
+class MissionDraftIn(BaseModel):
+    title: str = Field(min_length=1, max_length=240)
+    objective: str = Field(min_length=1, max_length=4000)
+    idempotency_key: str = Field(min_length=1, max_length=160)
+
+
+class MissionStartIn(BaseModel):
+    idempotency_key: str = Field(min_length=1, max_length=160)
+
+
+def _missions() -> MissionService:
+    return MissionService(_workroom(), features=MissionFeatures.environment())
+
+
+@app.get("/api/projects")
+def mission_projects() -> dict:
+    return {"items": _missions().projects()}
+
+
+@app.post("/api/missions/drafts")
+def mission_draft(body: MissionDraftIn) -> dict:
+    try:
+        return {"ok": True, "mission": _missions().create_draft(
+            title=body.title, objective=body.objective, idempotency_key=body.idempotency_key
+        )}
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.get("/api/missions/{mission_id}")
+def mission_detail(mission_id: str) -> dict:
+    mission = _missions().mission(mission_id)
+    if not mission:
+        raise HTTPException(404, "unknown mission")
+    return {"ok": True, "mission": mission}
+
+
+@app.get("/api/missions/{mission_id}/events")
+def mission_events(mission_id: str, after: int = 0) -> dict:
+    try:
+        return {"ok": True, "items": _missions().events(mission_id, after=after)}
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@app.post("/api/missions/{mission_id}/start")
+def mission_start(mission_id: str, body: MissionStartIn) -> dict:
+    try:
+        return {"ok": True, "mission": _missions().start(
+            mission_id, idempotency_key=body.idempotency_key
+        )}
+    except ProviderUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 class BeatIn(BaseModel):
@@ -428,10 +538,39 @@ def runs_events(run_id: str) -> dict:
 @app.get("/api/runs/{run_id}/explain")
 def runs_explain(run_id: str) -> dict:
     wr = _workroom()
+    if run_id.startswith("mission:"):
+        mission_id = run_id.removeprefix("mission:")
+        service = MissionService(wr)
+        mission = service.mission(mission_id)
+        if not mission:
+            raise HTTPException(404, "unknown mission")
+        events = service.events(mission_id)
+        return {
+            "ok": True, "run": _mission_run(mission), "task": None, "live": None,
+            "events": [{
+                "id": event["id"], "type": event["event_type"], "payload": {
+                    "message": _event_summary(event), "level": "observed",
+                    "source": event["source"], "status": event["event_type"],
+                }, "task_id": None, "run_id": run_id, "created_at": event["observed_at"],
+            } for event in events],
+            "report": {"path": "", "available": False}, "source": mission["source"],
+            "actions": {"interrupt": {"available": False, "reason": "Phase 1 Slice 4"}},
+        }
     try:
         return {"ok": True, **explain_run(wr, run_id)}
     except ValueError as exc:
         raise HTTPException(404 if str(exc) == "unknown run" else 400, str(exc)) from exc
+
+
+def _event_summary(event: dict) -> str:
+    payload = event.get("payload") or {}
+    observation = payload.get("payload") if isinstance(payload, dict) else None
+    params = observation.get("params") if isinstance(observation, dict) else None
+    if isinstance(params, dict):
+        for key in ("delta", "message", "error"):
+            if isinstance(params.get(key), str) and params[key].strip():
+                return params[key][:1000]
+    return f"Observed from {event['source']}"
 
 
 WATCH_FILES = {
@@ -464,15 +603,14 @@ async def stream(ws: WebSocket) -> None:
         await ws.close(code=1011)
         return
     await room.join(ws)
-    await room.broadcast(compose())
+    await ws.send_json(compose())
     try:
-        async for _ in awatch(WORKROOM, recursive=True, watch_filter=_watch_filter):
-            await room.broadcast(compose())
+        while True:
+            await ws.receive_text()
     except WebSocketDisconnect:
         pass
     finally:
         await room.leave(ws)
-        await room.broadcast(compose())
 
 
 if WEB_DIST.is_dir():
