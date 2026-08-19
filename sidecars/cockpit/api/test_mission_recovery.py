@@ -93,6 +93,20 @@ class MissionRecoveryTests(unittest.TestCase):
         ])
         self.assertEqual(self.service.mission(self.mission_id)["state"], "completed")
 
+    def test_complete_observed_envelope_creates_one_worker_and_jarvis_receipt(self) -> None:
+        envelope = '{"summary":"Built","outcome":"Tests pass","evidence":["unit tests"],"remaining":"Live QA"}'
+        self.provider.feed = [
+            self.event(1, "item/agentMessage/delta", {"itemId": "msg-1", "delta": envelope[:38]}),
+            self.event(2, "item/agentMessage/delta", {"itemId": "msg-1", "delta": envelope[38:]}),
+            self.event(3, "turn/completed", {"turn": {"id": "turn-original", "status": "completed"}}),
+        ]
+        self.service.sync_provider_interactions()
+        self.service.sync_provider_interactions()
+        reports = self.service.reports(self.mission_id)
+        self.assertEqual([item["kind"] for item in reports["items"]], ["worker", "synthesized"])
+        self.assertEqual(self.service.mission(self.mission_id)["state"], "reported")
+        self.assertEqual(reports["items"][0]["provenance"]["mode"], "observed-provider")
+
     def test_restart_recovery_marks_active_uncertain_but_never_resurrects_terminal(self) -> None:
         recovery = self.service.recover()
         self.assertEqual(recovery["active"], 1)

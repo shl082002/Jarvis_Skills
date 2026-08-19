@@ -446,11 +446,75 @@ class MissionService:
                                                  expected_revision=mission["state_revision"], reason="turn completion observed", observed=True)
                     transition_mission(conn, mission_id=mission_id, to_state="completed",
                                        expected_revision=current["state_revision"], reason="provider completion confirmed", observed=True)
+                    self._publish_observed_report(mission_id)
                     return
             conn.commit()
         except Exception:
             conn.rollback()
             raise
+        finally:
+            conn.close()
+
+    def _publish_observed_report(self, mission_id: str) -> None:
+        """Materialize reports only from a complete terminal provider envelope."""
+        conn = self._conn()
+        try:
+            mission = get_mission(conn, mission_id)
+            if not mission or mission["state"] not in {"completed", "failed", "cancelled", "reported"}:
+                return
+            if mission.get("report_contract_version") != REPORT_CONTRACT_VERSION:
+                return
+            existing = list_reports(conn, mission_id)
+            if any(row["report_kind"] == "synthesized" for row in existing):
+                return
+            events = list_mission_events(conn, mission_id, limit=500)
+            parts: list[str] = []
+            evidence_ids: list[int] = []
+            for event in events:
+                if event["event_type"] != "item/agentMessage/delta":
+                    continue
+                normalized = event["payload"]
+                raw = normalized.get("payload") if isinstance(normalized, Mapping) else None
+                params = raw.get("params") if isinstance(raw, Mapping) else None
+                delta = params.get("delta") if isinstance(params, Mapping) else None
+                if isinstance(delta, str):
+                    parts.append(delta); evidence_ids.append(int(event["id"]))
+            envelope = None
+            for line in reversed("".join(parts).splitlines()):
+                try:
+                    candidate = json.loads(line.strip())
+                except (json.JSONDecodeError, TypeError):
+                    continue
+                if isinstance(candidate, dict) and set(candidate) == {"summary", "outcome", "evidence", "remaining"}:
+                    envelope = candidate; break
+            if not envelope or not all(isinstance(envelope[key], str) for key in ("summary", "outcome", "remaining")):
+                return
+            if not isinstance(envelope["evidence"], list) or not all(isinstance(item, str) for item in envelope["evidence"]):
+                return
+            terminal = next((event for event in reversed(events) if event["event_type"] == "turn/completed"), None)
+            if not terminal:
+                return
+            evidence_ids.append(int(terminal["id"]))
+            digest_input = json.dumps({"mission": mission_id, "worker": mission.get("worker_id"),
+                                       "content": envelope, "events": evidence_ids}, sort_keys=True).encode()
+            digest = hashlib.sha256(digest_input).hexdigest()
+            worker = record_report(conn, report_id=f"auto-worker-{digest[:24]}", mission_id=mission_id,
+                                   report_kind="worker", content=envelope,
+                                   provenance={"mode": "observed-provider", "worker_id": mission.get("worker_id"),
+                                               "event_ids": evidence_ids, "digest": digest},
+                                   receipt_id=f"worker:{digest}")
+            synthesis_content = {"summary": envelope["summary"], "outcome": envelope["outcome"],
+                                 "evidence": [worker["receipt_id"]], "remaining": envelope["remaining"]}
+            synthesis_digest = hashlib.sha256(json.dumps(synthesis_content, sort_keys=True).encode()).hexdigest()
+            record_report(conn, report_id=f"auto-synthesis-{synthesis_digest[:24]}", mission_id=mission_id,
+                          report_kind="synthesized", content=synthesis_content,
+                          provenance={"mode": "jarvis-deterministic", "worker_receipt": worker["receipt_id"]},
+                          receipt_id=f"jarvis:{synthesis_digest}")
+            conn.commit()
+            current = get_mission(conn, mission_id)
+            if current and current["state"] in {"completed", "failed", "cancelled"}:
+                transition_mission(conn, mission_id=mission_id, to_state="reported",
+                                   expected_revision=current["state_revision"], reason="automatic report receipts observed")
         finally:
             conn.close()
 
