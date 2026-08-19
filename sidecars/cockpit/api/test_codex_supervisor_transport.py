@@ -256,6 +256,7 @@ class SupervisorTransportTests(unittest.TestCase):
             inbox.observe({"method": "warning", "connection_epoch": "epoch-1", "payload": {"index": index}})
         feed = inbox.after(0)
         self.assertEqual(feed["oldest_cursor"], 2)
+        self.assertEqual(feed["latest_cursor"], 3)
         self.assertTrue(feed["gap"])
         self.assertFalse(inbox.after(1)["gap"])
         self.assertEqual(feed["connection_epoch"], "epoch-1")

@@ -65,7 +65,7 @@ class InteractionInbox:
         with self._lock:
             oldest = self._items[0]["cursor"] if self._items else self._sequence + 1
             epoch = str(self._items[-1]["observation"].get("connection_epoch") or "") if self._items else ""
-            return {"cursor": self._sequence, "oldest_cursor": oldest,
+            return {"cursor": self._sequence, "latest_cursor": self._sequence, "oldest_cursor": oldest,
                     "gap": cursor < oldest - 1, "connection_epoch": epoch,
                     "items": [dict(item) for item in self._items if item["cursor"] > cursor]}
 
