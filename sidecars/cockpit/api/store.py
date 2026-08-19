@@ -7,7 +7,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-from mission_ledger import backup_control_db, database_needs_mission_migration, ensure_mission_schema
+from mission_ledger import MISSION_SCHEMA_VERSION, backup_control_db, database_needs_mission_migration, ensure_mission_schema
 
 LANES = ("now", "awaiting", "next", "parked", "done")
 TASK_STATUSES = (
@@ -89,7 +89,13 @@ def connect(workroom: Path) -> sqlite3.Connection:
     workroom.mkdir(parents=True, exist_ok=True)
     path = db_path(workroom)
     if database_needs_mission_migration(path):
-        backup_control_db(workroom, workroom / "control.db.pre-mission-v1.bak")
+        base = workroom / f"control.db.pre-mission-v{MISSION_SCHEMA_VERSION}.bak"
+        destination = base
+        suffix = 1
+        while destination.exists():
+            destination = workroom / f"{base.name}.{suffix}"
+            suffix += 1
+        backup_control_db(workroom, destination)
     conn = sqlite3.connect(str(path))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")

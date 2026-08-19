@@ -106,8 +106,8 @@ class MissionLedgerTests(unittest.TestCase):
         try:
             self.assertEqual(migrated.execute("SELECT title FROM tasks WHERE id='T-7'").fetchone()[0], "Keep me")
             self.assertEqual(migrated.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0], 1)
-            self.assertTrue((other / "control.db.pre-mission-v1.bak").is_file())
-            backup = sqlite3.connect(other / "control.db.pre-mission-v1.bak")
+            self.assertTrue((other / "control.db.pre-mission-v2.bak").is_file())
+            backup = sqlite3.connect(other / "control.db.pre-mission-v2.bak")
             try:
                 self.assertEqual(backup.execute("SELECT title FROM tasks WHERE id='T-7'").fetchone()[0], "Keep me")
                 self.assertFalse(backup.execute(
@@ -120,6 +120,30 @@ class MissionLedgerTests(unittest.TestCase):
             from mission_ledger import ensure_mission_schema
             ensure_mission_schema(migrated)
             self.assertEqual(migrated.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0], 1)
+        finally:
+            migrated.close()
+
+    def test_migration_uses_unique_backup_when_default_already_exists(self) -> None:
+        other = Path(self.tmp.name) / "backup-collision"
+        other.mkdir()
+        db = sqlite3.connect(other / "control.db")
+        db.execute("CREATE TABLE tasks(id TEXT PRIMARY KEY, title TEXT)")
+        db.execute("INSERT INTO tasks VALUES('T-existing','preserved')")
+        db.commit(); db.close()
+        sentinel = other / "control.db.pre-mission-v2.bak"
+        sentinel.write_text("do not overwrite", encoding="utf-8")
+        migrated = connect(other)
+        try:
+            self.assertEqual(migrated.execute("SELECT title FROM tasks WHERE id='T-existing'").fetchone()[0], "preserved")
+            self.assertEqual(sentinel.read_text(encoding="utf-8"), "do not overwrite")
+            unique = other / "control.db.pre-mission-v2.bak.1"
+            self.assertTrue(unique.is_file())
+            backup = sqlite3.connect(unique)
+            try:
+                self.assertEqual(backup.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            finally:
+                backup.close()
+            self.assertEqual(migrated.execute("SELECT COUNT(*) FROM schema_migrations WHERE component='mission-ledger' AND version=2").fetchone()[0], 1)
         finally:
             migrated.close()
 
