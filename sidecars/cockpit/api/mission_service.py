@@ -326,6 +326,21 @@ class MissionService:
         observed = persisted = 0
         conn = self._conn()
         cursor_state = provider_cursor(conn, "codex")
+        oldest = max(0, int(feed.get("oldest_cursor") or 0))
+        feed_epoch = str(feed.get("connection_epoch") or "")
+        gap = bool(feed.get("gap")) or bool(
+            cursor_state and feed_epoch and cursor_state["connection_epoch"] == feed_epoch
+            and cursor_state["cursor"] and cursor_state["cursor"] < oldest - 1
+        )
+        if gap:
+            ts = datetime.now(timezone.utc).isoformat()
+            conn.execute("""UPDATE provider_bindings SET connection_state='disconnected',recovery_state='needed',
+                         reconciliation_reason='provider_event_gap',updated_at=? WHERE mission_id IN
+                         (SELECT id FROM missions WHERE state NOT IN ('completed','failed','cancelled','reported'))""", (ts,))
+            update_provider_cursor(conn, provider="codex", connection_epoch=feed_epoch or "unknown",
+                                   cursor=int(feed.get("cursor") or 0), oldest_cursor=oldest, gap_detected=True)
+            conn.commit(); conn.close()
+            return {"observed": 0, "persisted": 0}
         conn.close()
         for item in items:
             normalized = item.get("observation") if isinstance(item, Mapping) else None
@@ -353,7 +368,8 @@ class MissionService:
                         conn.close()
                         self.observe_resolution(binding["mission_id"], provider_request_id)
                         cursor_conn = self._conn()
-                        update_provider_cursor(cursor_conn, provider="codex", connection_epoch=epoch, cursor=cursor)
+                        update_provider_cursor(cursor_conn, provider="codex", connection_epoch=epoch, cursor=cursor,
+                                               oldest_cursor=oldest)
                         cursor_conn.commit(); cursor_conn.close()
                         cursor_state = {"connection_epoch": epoch, "cursor": cursor}
                         persisted += 1
@@ -377,7 +393,8 @@ class MissionService:
                     self._observe_async_event(binding["mission_id"], binding["id"], normalized)
                 persisted += 1
             conn = self._conn()
-            update_provider_cursor(conn, provider="codex", connection_epoch=epoch, cursor=cursor)
+            update_provider_cursor(conn, provider="codex", connection_epoch=epoch, cursor=cursor,
+                                   oldest_cursor=oldest)
             conn.commit(); conn.close()
             cursor_state = {"connection_epoch": epoch, "cursor": cursor}
         return {"observed": observed, "persisted": persisted}

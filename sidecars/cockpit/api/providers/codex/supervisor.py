@@ -96,7 +96,8 @@ class CodexStdioSupervisor:
 
     def health(self) -> dict[str, Any]:
         metrics = self.metrics()
-        return {**metrics.__dict__, "provider": "codex", "protocol_version": PINNED_CODEX_CLI_VERSION}
+        return {**metrics.__dict__, "provider": "codex", "protocol_version": PINNED_CODEX_CLI_VERSION,
+                "connection_epoch": self._epoch}
 
     def start_mission(self, *, mission_id: str, cwd: str, objective: str,
                       idempotency_key: str) -> ProviderStartReceipt:

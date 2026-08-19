@@ -244,6 +244,16 @@ class SupervisorTransportTests(unittest.TestCase):
         self.assertEqual(restored.after(0)["cursor"], 1)
         self.assertEqual(restored.after(0)["items"][0]["observation"]["method"], "turn/completed")
 
+    def test_event_inbox_exposes_cursor_window_and_gap(self) -> None:
+        inbox = InteractionInbox(max_items=2)
+        for index in range(3):
+            inbox.observe({"method": "warning", "connection_epoch": "epoch-1", "payload": {"index": index}})
+        feed = inbox.after(0)
+        self.assertEqual(feed["oldest_cursor"], 2)
+        self.assertTrue(feed["gap"])
+        self.assertFalse(inbox.after(1)["gap"])
+        self.assertEqual(feed["connection_epoch"], "epoch-1")
+
     def test_port_collision_refuses_before_service_start(self) -> None:
         token = self.root / "token"
         state = self.root / "state"

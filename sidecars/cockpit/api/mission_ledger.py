@@ -684,14 +684,14 @@ def provider_cursor(conn: sqlite3.Connection, provider: str) -> dict[str, Any] |
 
 
 def update_provider_cursor(conn: sqlite3.Connection, *, provider: str, connection_epoch: str,
-                           cursor: int) -> dict[str, Any]:
+                           cursor: int, oldest_cursor: int = 0, gap_detected: bool = False) -> dict[str, Any]:
     conn.execute(
-        """INSERT INTO provider_event_cursors(provider,connection_epoch,cursor,updated_at) VALUES (?,?,?,?)
+        """INSERT INTO provider_event_cursors(provider,connection_epoch,cursor,updated_at,oldest_cursor,gap_detected) VALUES (?,?,?,?,?,?)
            ON CONFLICT(provider) DO UPDATE SET connection_epoch=excluded.connection_epoch,
            cursor=CASE WHEN provider_event_cursors.connection_epoch=excluded.connection_epoch
                        THEN MAX(provider_event_cursors.cursor,excluded.cursor) ELSE excluded.cursor END,
-           updated_at=excluded.updated_at""",
-        (provider, connection_epoch, max(0, cursor), now_iso()),
+           oldest_cursor=excluded.oldest_cursor,gap_detected=excluded.gap_detected,updated_at=excluded.updated_at""",
+        (provider, connection_epoch, max(0, cursor), now_iso(), max(0, oldest_cursor), int(gap_detected)),
     )
     return dict(conn.execute("SELECT * FROM provider_event_cursors WHERE provider=?", (provider,)).fetchone())
 
