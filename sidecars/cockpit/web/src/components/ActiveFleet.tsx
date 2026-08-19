@@ -68,7 +68,7 @@ export function ActiveFleet({ runs }: { runs: AgentRun[] }) {
   modelRef.current = model;
   useEffect(() => { setSelections((previous) => reconcileFleetSelections(modelRef.current.groups, previous)); }, [model]);
 
-  if (!model.groups.length) return <section className="active-fleet-empty"><p className="eyebrow">Active fleet</p><strong>No observed active or attention runs</strong><span>Jarvis is ready for the next command.</span></section>;
+  if (!model.groups.length) return <section className="active-fleet-empty"><p className="eyebrow">Active fleet</p><strong>No active missions right now</strong><span>Attention and completed work remain available in Runs.</span></section>;
   return <section className="active-fleet" aria-labelledby="active-fleet-title"><header className="active-fleet__heading"><div><p className="eyebrow">Observed operations</p><h2 id="active-fleet-title">Active fleet</h2></div>{model.omittedAgents ? <Link to="/runs">+{model.omittedAgents} {model.omittedAgents === 1 ? "agent" : "agents"} in Runs</Link> : null}</header><div className="active-fleet__grid">{model.groups.map((group, index) => <AgentFleetCard key={group.key} group={group} selectedId={selections[group.key] || group.lead.id} index={index} onSelect={(id) => setSelections((current) => ({ ...current, [group.key]: id }))} onOpenConsole={(run, opener) => { setClosing(false); setConsoleState({ runId: run.id, opener }); }} />)}</div>
     {consoleState ? <FleetConsole presentation="modal" runId={consoleState.runId} closeRequested={closing} returnFocus={consoleState.opener} onClosed={() => { setConsoleState(null); setClosing(false); }} /> : null}
   </section>;
