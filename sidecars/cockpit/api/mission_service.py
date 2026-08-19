@@ -31,6 +31,7 @@ from mission_ledger import (
     provider_cursor,
     record_report,
     record_provider_event,
+    resolve_recovery_debt,
     transition_mission,
     transition_delivery,
     transition_request,
@@ -245,6 +246,21 @@ class MissionService:
         try:
             mission = next((item for item in reconstruct_missions(conn) if item["id"] == mission_id), None)
             return self._project(mission) if mission else None
+        finally:
+            conn.close()
+
+    def resolve_recovery(self, mission_id: str, *, decision: str, reason: str,
+                         grantor: str, idempotency_key: str) -> dict[str, Any]:
+        conn = self._conn()
+        try:
+            mission, created = resolve_recovery_debt(
+                conn, mission_id=mission_id, decision=decision, reason=reason,
+                grantor=grantor, idempotency_key=idempotency_key,
+            )
+            projected = self.mission(mission_id)
+            assert projected is not None
+            return {"mission": projected, "created": created,
+                    "resolution": "lost evidence acknowledged; mission cancelled without completion or report"}
         finally:
             conn.close()
 

@@ -24,16 +24,16 @@ LEGAL_TRANSITIONS = {
     "draft": {"start_queued", "cancelled"},
     "start_queued": {"starting", "failed", "uncertain", "cancelled"},
     "starting": {"running", "failed", "uncertain", "orphaned"},
-    "running": {"needs_input", "interrupt_queued", "completing", "failed", "uncertain", "orphaned"},
-    "needs_input": {"running", "interrupt_queued", "failed", "uncertain", "orphaned"},
+    "running": {"needs_input", "interrupt_queued", "completing", "failed", "uncertain", "orphaned", "cancelled"},
+    "needs_input": {"running", "interrupt_queued", "failed", "uncertain", "orphaned", "cancelled"},
     "interrupt_queued": {"interrupting", "running", "uncertain", "orphaned"},
     "interrupting": {"interrupted", "running", "failed", "uncertain", "orphaned"},
     "interrupted": {"continue_queued", "cancelled"},
     "continue_queued": {"continuing", "uncertain", "cancelled"},
     "continuing": {"running", "needs_input", "failed", "uncertain", "orphaned"},
     "completing": {"completed", "failed", "uncertain", "orphaned"},
-    "uncertain": {"running", "needs_input", "interrupted", "completed", "failed", "orphaned"},
-    "orphaned": {"uncertain", "running", "interrupted", "completed", "failed"},
+    "uncertain": {"running", "needs_input", "interrupted", "completed", "failed", "orphaned", "cancelled"},
+    "orphaned": {"uncertain", "running", "interrupted", "completed", "failed", "cancelled"},
     "completed": {"reported"},
     "failed": {"reported"},
     "cancelled": {"reported"},
@@ -409,6 +409,63 @@ def transition_mission(conn: sqlite3.Connection, *, mission_id: str, to_state: s
         )
         conn.commit()
         return result
+    except Exception:
+        conn.rollback()
+        raise
+
+
+def resolve_recovery_debt(conn: sqlite3.Connection, *, mission_id: str, decision: str,
+                          reason: str, grantor: str, idempotency_key: str) -> tuple[dict[str, Any], bool]:
+    if decision != "cancel_lost_evidence":
+        raise ValueError("decision must be cancel_lost_evidence")
+    if not reason.strip() or not grantor.strip() or not idempotency_key.strip():
+        raise ValueError("reason, grantor, and idempotency key are required")
+    dedupe = f"recovery-resolution:{idempotency_key.strip()}"
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        existing = conn.execute(
+            "SELECT payload FROM mission_events WHERE mission_id=? AND source='operator-recovery' AND dedupe_key=?",
+            (mission_id, dedupe),
+        ).fetchone()
+        requested = {"decision": decision, "reason": reason.strip(), "grantor": grantor.strip()}
+        if existing:
+            stored = json.loads(existing["payload"])
+            if any(stored.get(key) != value for key, value in requested.items()):
+                raise ValueError("idempotency key already used with different recovery decision")
+            mission = conn.execute("SELECT * FROM missions WHERE id=?", (mission_id,)).fetchone()
+            conn.commit()
+            return dict(mission), False
+        row = conn.execute(
+            """SELECT m.*,b.id AS binding_id,b.provider,b.provider_thread_id,b.current_turn_id,
+               b.connection_epoch,b.connection_state,b.recovery_state,b.reconciliation_reason
+               FROM missions m LEFT JOIN provider_bindings b ON b.mission_id=m.id WHERE m.id=?""",
+            (mission_id,),
+        ).fetchone()
+        if not row:
+            raise ValueError("unknown mission")
+        mission = dict(row)
+        if mission["state"] == "draft" or mission["state"] in MISSION_TERMINAL:
+            raise ValueError("mission is not eligible for recovery resolution")
+        effective_lost = mission.get("connection_state") not in {"ready", "connected"} or mission.get("recovery_state") == "needed"
+        if not mission.get("provider") or mission.get("recovery_state") != "needed" or not effective_lost:
+            raise ValueError("mission is not recovery-required")
+        audit = {**requested, "previous_state": mission["state"], "provider": mission["provider"],
+                 "thread_id": mission.get("provider_thread_id"), "turn_id": mission.get("current_turn_id"),
+                 "connection_epoch": mission.get("connection_epoch"),
+                 "truth_reason": mission.get("reconciliation_reason"), "observed": False}
+        ts = now_iso()
+        conn.execute("""INSERT INTO mission_events(mission_id,binding_id,source,event_type,dedupe_key,observed_at,payload)
+                      VALUES (?,?,'operator-recovery','recovery.resolved',?,?,?)""",
+                     (mission_id, mission.get("binding_id"), dedupe, ts, _json(audit)))
+        result = _apply_transition(conn, mission_id=mission_id, to_state="cancelled",
+                                   expected_revision=mission["state_revision"],
+                                   reason=f"operator recovery: {reason.strip()}", observed=False)
+        conn.execute("UPDATE missions SET reconciliation_state='acknowledged',truth_reason='lost_evidence_cancelled' WHERE id=?",
+                     (mission_id,))
+        conn.execute("""UPDATE provider_bindings SET recovery_state='acknowledged',
+                     reconciliation_reason='lost_evidence_cancelled',updated_at=? WHERE mission_id=?""", (ts, mission_id))
+        conn.commit()
+        return dict(conn.execute("SELECT * FROM missions WHERE id=?", (mission_id,)).fetchone()), True
     except Exception:
         conn.rollback()
         raise

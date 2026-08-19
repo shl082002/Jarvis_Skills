@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import asyncio
 import os
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -23,6 +24,7 @@ from mode import write_mode
 from mission_service import MissionFeatures, MissionService, ProviderUnavailable, configured_mission_service
 from mission_ingestor import MissionIngestor
 from mission_timeline import project_timeline
+from providers.codex.transport import validate_token_file
 from project import project
 from room import room
 from services import control, list_services
@@ -218,6 +220,13 @@ class MissionContinueIn(BaseModel):
     idempotency_key: str = Field(min_length=1, max_length=160)
 
 
+class MissionRecoveryResolutionIn(BaseModel):
+    decision: str = Field(min_length=1, max_length=40)
+    reason: str = Field(min_length=1, max_length=1000)
+    grantor: str = Field(min_length=1, max_length=160)
+    idempotency_key: str = Field(min_length=1, max_length=160)
+
+
 class MissionReportIn(BaseModel):
     kind: str
     content: dict
@@ -232,6 +241,27 @@ class DesktopFallbackIn(BaseModel):
 
 def _missions() -> MissionService:
     return configured_mission_service(_workroom(), features=MissionFeatures.environment())
+
+
+def _require_recovery_authority(authorization: str) -> None:
+    token_path = Path(os.environ.get(
+        "JARVIS_CODEX_SUPERVISOR_TOKEN_FILE", _workroom() / "run/codex-supervisor.token"
+    )).expanduser()
+    try:
+        token = validate_token_file(token_path)
+    except (OSError, ValueError, PermissionError) as exc:
+        raise HTTPException(503, "local recovery authority is unavailable") from exc
+    if not secrets.compare_digest(authorization, f"Bearer {token}"):
+        raise HTTPException(401, "local recovery authority required")
+
+
+def _recovery_action(mission: dict) -> dict:
+    available = (mission.get("recovery_state") == "needed"
+                 and mission.get("effective_state") in {"provider_disconnected", "recovery_required"})
+    return {"available": available,
+            "decision": "cancel_lost_evidence" if available else None,
+            "reason": ("Operator may acknowledge unrecoverable evidence and cancel without a report."
+                       if available else "Mission is not eligible for lost-evidence cancellation.")}
 
 
 @app.get("/api/projects")
@@ -255,7 +285,7 @@ def mission_detail(mission_id: str) -> dict:
     mission = _missions().mission(mission_id)
     if not mission:
         raise HTTPException(404, "unknown mission")
-    return {"ok": True, "mission": mission}
+    return {"ok": True, "mission": mission, "actions": {"resolve_recovery": _recovery_action(mission)}}
 
 
 @app.get("/api/missions/{mission_id}/events")
@@ -326,6 +356,19 @@ def mission_continue(mission_id: str, body: MissionContinueIn) -> dict:
         )}
     except ProviderUnavailable as exc:
         raise HTTPException(503, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@app.post("/api/missions/{mission_id}/resolve-recovery")
+def mission_resolve_recovery(mission_id: str, body: MissionRecoveryResolutionIn,
+                             authorization: str = Header(default="")) -> dict:
+    _require_recovery_authority(authorization)
+    try:
+        return {"ok": True, **_missions().resolve_recovery(
+            mission_id, decision=body.decision, reason=body.reason,
+            grantor=body.grantor, idempotency_key=body.idempotency_key,
+        )}
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
 
@@ -697,6 +740,7 @@ def runs_explain(run_id: str) -> dict:
                               "reason": "" if service.features.app_server_enabled and mission["state"] in {"running", "needs_input"} else "Provider controls disabled or mission not interruptible"},
                 "continue": {"available": service.features.app_server_enabled and mission["state"] == "interrupted",
                              "reason": "" if service.features.app_server_enabled and mission["state"] == "interrupted" else "Provider controls disabled or observed interruption required"},
+                "resolve_recovery": _recovery_action(mission),
             },
         }
     try:

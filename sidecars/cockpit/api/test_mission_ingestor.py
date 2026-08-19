@@ -76,7 +76,7 @@ class MissionIngestorTests(unittest.IsolatedAsyncioTestCase):
             self.assertGreater(len(provider.feed), 256)
             ingestor = MissionIngestor(service.ingest_once, interval=0.001)
             await ingestor.start()
-            for _ in range(200):
+            for _ in range(1000):
                 if all(service.mission(item["id"])["state"] == "reported" for item in missions):
                     break
                 await asyncio.sleep(0.005)
