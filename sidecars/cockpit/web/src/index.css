@@ -226,12 +226,13 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .runs-clear strong { color: #b9c9da; font-size: .82rem; font-weight: 550; }
 .runs-clear p { margin-top: .2rem; color: #596a80; font-size: .7rem; }
 .run-list { display: grid; gap: .7rem; }
-.run-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .85rem; border: 1px solid #223147; border-radius: .72rem; padding: .9rem 1rem; background: #101824; transition: border-color 150ms ease, transform 150ms ease; }
+.run-card { display: grid; grid-template-columns: 4.85rem minmax(0, 1fr) auto; align-items: center; gap: 1rem; min-height: 6.25rem; border: 1px solid #223147; border-radius: .72rem; padding: .75rem 1rem .75rem .75rem; background: #101824; transition: border-color 150ms ease, transform 150ms ease; }
 .run-card:hover { border-color: #30445f; transform: translateY(-1px); }
 .run-card--running { position: relative; border-color: rgb(76 192 155 / .38); background: radial-gradient(circle at 100% 0%, rgb(76 192 155 / .09), transparent 34%), #101a24; }
 .run-card--running::before { position: absolute; top: -1px; right: 1rem; left: 1rem; height: 2px; border-radius: 999px; background: linear-gradient(90deg, transparent, #4cc09b, transparent); content: ""; animation: active-service-glow 3s ease-in-out infinite; }
 .run-card--failed { border-color: rgb(255 110 121 / .3); background: rgb(255 110 121 / .025); }
-.run-card__signal { display: grid; width: 2.6rem; height: 2.6rem; place-items: center; color: #6f8299; }
+.run-card__signal { display: grid; width: 4.85rem; height: 4.85rem; place-items: center; align-self: stretch; color: #6f8299; }
+.run-card__signal > .role-avatar { width: 100%; height: 100%; }
 .role-avatar { width: 2.6rem; height: 2.6rem; overflow: visible; color: #6f8eae; filter: drop-shadow(0 5px 10px rgb(0 0 0 / .22)); }
 .role-avatar__frame { stroke: currentColor; stroke-width: .65; }
 .role-avatar__mass { fill: #0c151f; stroke: currentColor; stroke-width: .85; opacity: .98; }
@@ -281,7 +282,8 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .run-archive__count svg { transition: transform 160ms ease; }
 .run-archive__chevron--open { transform: rotate(180deg); }
 .run-archive__body { border: 1px solid #1d293a; border-top: 0; border-radius: 0 0 .85rem .85rem; padding: 1rem; background: #0c121b; }
-.run-list--history .run-card { padding-block: .72rem; background: #0d141e; opacity: .78; }
+.run-list--history .run-card { grid-template-columns: 3.65rem minmax(0, 1fr) auto; min-height: 4.8rem; padding-block: .55rem; background: #0d141e; opacity: .78; }
+.run-list--history .run-card__signal { width: 3.65rem; height: 3.65rem; }
 .run-list--history .run-card:hover { opacity: 1; }
 .runs-empty { color: #59687d; font-size: .78rem; font-style: italic; }
 .run-history { border: 1px solid #1b2738; border-radius: .9rem; padding: clamp(1rem, 2vw, 1.35rem); background: #0b121b; }
@@ -302,9 +304,11 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .fleet-console { position: fixed; inset: 0; z-index: 60; }
 .fleet-console__backdrop { position: absolute; inset: 0; background: rgb(2 6 12 / .74); backdrop-filter: blur(3px); }
 .fleet-console__panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(42rem, 94vw); overflow-y: auto; border-left: 1px solid #283a50; background: #0b121b; box-shadow: -20px 0 60px rgb(0 0 0 / .38); }
-.fleet-console__panel > header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 1.25rem 1.5rem; border-bottom: 1px solid #203047; background: rgb(11 18 27 / .94); backdrop-filter: blur(14px); }
-.fleet-console__identity { display: flex; align-items: center; gap: .9rem; }
-.fleet-console__panel h2 { margin-top: .2rem; color: #e4eef9; font-size: 1.25rem; font-weight: 550; text-transform: uppercase; }
+.fleet-console__panel > header { position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; min-height: 9.25rem; padding: 1.1rem 1.5rem 1rem; border-bottom: 1px solid #203047; background: radial-gradient(circle at 4.5rem 42%, rgb(77 146 207 / .13), transparent 9rem), rgb(11 18 27 / .96); backdrop-filter: blur(14px); }
+.fleet-console__identity { display: flex; align-items: center; gap: 1.15rem; min-width: 0; }
+.fleet-console__identity .role-avatar--large { width: 7rem; height: 7rem; border-color: rgb(139 178 216 / .34); border-radius: 1.15rem; padding: .14rem; box-shadow: 0 12px 34px rgb(0 0 0 / .34), inset 0 0 24px rgb(91 159 216 / .08); }
+.fleet-console__identity > div { min-width: 0; }
+.fleet-console__panel h2 { margin-top: .3rem; overflow: hidden; color: #e4eef9; font-size: 1.45rem; font-weight: 560; letter-spacing: .035em; text-overflow: ellipsis; text-transform: uppercase; }
 .fleet-console__panel header button { border: 1px solid #2b3b50; border-radius: .45rem; padding: .45rem .65rem; color: #8da0b8; font-size: .62rem; text-transform: uppercase; }
 .fleet-console__content { display: grid; gap: 1.25rem; padding: 1.5rem; }
 .console-state { padding: 2rem 1.5rem; color: #8293a9; }
@@ -335,7 +339,7 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 @keyframes active-service-glow { 50% { opacity: .35; transform: scaleX(.82); } }
 @media (min-width: 768px) { .sidebar { width: 12.5rem; } .sidebar__wordmark-text { font-size: 1.05rem; letter-spacing: .2em; } .sidebar__nav { padding-inline: 1rem; } .sidebar__link { justify-content: flex-start; padding-inline: .8rem; } .sidebar__link span { display: inline; } .sidebar__harness { margin-inline: 1rem; padding: .9rem .75rem .2rem; text-align: left; } .sidebar__harness-kicker { font-size: .56rem; } .sidebar__harness-name { font-size: .64rem; } .mission-header { padding-inline: 1.75rem; } }
 @media (max-width: 1100px) { .service-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .topology-route { grid-template-columns: 1fr; gap: .4rem; } .topology-mesh { grid-template-columns: minmax(0, 1fr) 1.5rem 10rem; } }
-@media (max-width: 720px) { .mission-queue, .service-grid, .console-metadata { grid-template-columns: 1fr; } .services-heading, .topology-panel__heading, .runs-heading { align-items: flex-start; flex-direction: column; gap: 1rem; } .services-summary, .runs-summary { justify-content: flex-start; } .topology-panel__heading > p { text-align: left; } .topology-mesh { grid-template-columns: 1fr; } .topology-mesh__merge { grid-template-columns: 1fr 1fr; min-height: 1.5rem; transform: rotate(90deg); } .topology-mesh__shared { max-width: 11rem; } .run-card { grid-template-columns: auto minmax(0, 1fr); } .run-card__actions { grid-column: 2; justify-content: flex-start; } .run-card__meta time { width: 100%; margin-left: 0; } .console-timeline li { grid-template-columns: 1fr; gap: .3rem; } }
+@media (max-width: 720px) { .mission-queue, .service-grid, .console-metadata { grid-template-columns: 1fr; } .services-heading, .topology-panel__heading, .runs-heading { align-items: flex-start; flex-direction: column; gap: 1rem; } .services-summary, .runs-summary { justify-content: flex-start; } .topology-panel__heading > p { text-align: left; } .topology-mesh { grid-template-columns: 1fr; } .topology-mesh__merge { grid-template-columns: 1fr 1fr; min-height: 1.5rem; transform: rotate(90deg); } .topology-mesh__shared { max-width: 11rem; } .run-card { grid-template-columns: 4.1rem minmax(0, 1fr); min-height: 5.5rem; padding-left: .65rem; } .run-card__signal { width: 4.1rem; height: 4.1rem; } .run-list--history .run-card { grid-template-columns: 3.35rem minmax(0, 1fr); } .run-list--history .run-card__signal { width: 3.35rem; height: 3.35rem; } .run-card__actions { grid-column: 2; justify-content: flex-start; } .run-card__meta time { width: 100%; margin-left: 0; } .fleet-console__panel > header { min-height: 7.5rem; padding-inline: 1rem; } .fleet-console__identity { gap: .8rem; } .fleet-console__identity .role-avatar--large { width: 5.4rem; height: 5.4rem; border-radius: .9rem; } .fleet-console__panel h2 { font-size: 1.1rem; } .console-timeline li { grid-template-columns: 1fr; gap: .3rem; } }
 /* Runs contained operations workspace */
 .runs-page { width: 100%; }
 .runs-page .runs-heading { align-items: center; margin-bottom: 1rem; }
