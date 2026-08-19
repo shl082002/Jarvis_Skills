@@ -7,6 +7,8 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
+from mission_ledger import backup_control_db, database_needs_mission_migration, ensure_mission_schema
+
 LANES = ("now", "awaiting", "next", "parked", "done")
 TASK_STATUSES = (
     "queued",
@@ -85,13 +87,19 @@ def db_path(workroom: Path) -> Path:
 
 def connect(workroom: Path) -> sqlite3.Connection:
     workroom.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(db_path(workroom)))
+    path = db_path(workroom)
+    if database_needs_mission_migration(path):
+        backup_control_db(workroom, workroom / "control.db.pre-mission-v1.bak")
+    conn = sqlite3.connect(str(path))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA busy_timeout = 5000")
     conn.executescript(SCHEMA)
     columns = {row[1] for row in conn.execute("PRAGMA table_info(tasks)")}
     if "pcr_path" not in columns:
         conn.execute("ALTER TABLE tasks ADD COLUMN pcr_path TEXT NOT NULL DEFAULT ''")
+    ensure_mission_schema(conn)
     conn.commit()
     return conn
 
