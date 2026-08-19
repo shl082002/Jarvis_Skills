@@ -10,8 +10,11 @@ export type MissionControlView = {
 const ACTIVE = new Set(["start_queued", "starting", "running", "needs_input", "interrupt_queued", "interrupting", "continue_queued", "continuing", "completing"]);
 
 export function missionControlView(health?: MissionControlHealth, missions: MissionProjection[] = []): MissionControlView {
-  const active = missions.filter((mission) => ACTIVE.has(mission.state));
+  const active = missions.filter((mission) => ACTIVE.has(mission.effective_state ?? mission.state));
   if (!health) return { tone: "attention", label: "Control status unavailable", detail: "Mission telemetry has not loaded.", active };
+  if (health.default_path && !health.default_path.safe) {
+    return { tone: health.commands ? "attention" : "standby", label: "Delegation path guarded", detail: health.default_path.reason, active };
+  }
   if (health.orphan_count || health.reconciliation_count || health.provider.state === "unavailable") {
     return { tone: "attention", label: "Control needs reconciliation", detail: `${health.reconciliation_count + health.orphan_count} mission signals need review.`, active };
   }

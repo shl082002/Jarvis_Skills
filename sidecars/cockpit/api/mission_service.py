@@ -877,11 +877,29 @@ class MissionService:
             }
         finally:
             conn.close()
+        provider = dict(self.provider.health())
+        recovery_clear = counts["orphan_count"] == 0 and counts["reconciliation_count"] == 0
+        provider_ready = provider.get("state") == "ready" and (
+            provider.get("age_seconds") is None or float(provider.get("age_seconds") or 0) <= 2.0
+        )
+        safe = bool(self.features.app_server_enabled and self.features.app_server_commands
+                    and provider_ready and recovery_clear)
+        if not self.features.app_server_commands:
+            reason = "Mission commands are safely off; direct discussion and legacy dispatch remain available."
+        elif not provider_ready:
+            reason = "The Codex provider is not freshly ready."
+        elif not recovery_clear:
+            reason = "Mission recovery must be reconciled before new delegated work."
+        else:
+            reason = "Named-worker routing, recovery truth, and structured reports are ready."
         return {
             "enabled": self.features.app_server_enabled,
             "shadow": self.features.app_server_shadow,
             "commands": self.features.app_server_commands,
-            "provider": dict(self.provider.health()),
+            "provider": provider,
+            "default_path": {"safe": safe, "reason": reason,
+                             "routing_contract_version": ROUTING_CONTRACT_VERSION,
+                             "report_contract_version": REPORT_CONTRACT_VERSION},
             "retries": 0,
             **counts,
         }

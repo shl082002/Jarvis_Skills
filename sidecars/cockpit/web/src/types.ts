@@ -75,6 +75,7 @@ export type MissionProjection = {
   provider: string | null; provider_thread_id: string | null; current_turn_id: string | null;
   connection_state: string | null; last_observed_at: string | null; created_at: string;
   updated_at: string; terminal_at: string | null; source: string;
+  worker_id?: string | null; effective_state?: string; truth_reason?: string | null;
 };
 
 export type MissionControlHealth = {
@@ -82,6 +83,7 @@ export type MissionControlHealth = {
   provider: { state: string; reason?: string; provider?: string };
   queue_depth: number; inflight: number; retries: number; orphan_count: number;
   reconciliation_count: number;
+  default_path?: { safe: boolean; reason: string; routing_contract_version: number; report_contract_version: number };
 };
 
 export type NeedsYouRequest = {
