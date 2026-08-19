@@ -527,9 +527,10 @@ def update_outbox(conn: sqlite3.Connection, *, outbox_id: str, from_state: str, 
     count_attempt = int(to_state == "leased")
     updated = conn.execute(
         """UPDATE mission_outbox SET state=?,attempt_count=attempt_count+?,
+           leased_at=CASE WHEN ?='leased' THEN ? ELSE leased_at END,
            acknowledged_at=CASE WHEN ?='acknowledged' THEN ? ELSE acknowledged_at END,
            last_error=?,updated_at=? WHERE id=? AND state=?""",
-        (to_state, count_attempt, to_state, ts, error, ts, outbox_id, from_state),
+        (to_state, count_attempt, to_state, ts, to_state, ts, error, ts, outbox_id, from_state),
     )
     if updated.rowcount != 1:
         raise ValueError("outbox state conflict")

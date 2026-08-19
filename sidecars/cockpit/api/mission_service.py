@@ -7,7 +7,7 @@ import os
 import sqlite3
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -436,6 +436,10 @@ class MissionService:
         conn = self._conn()
         try:
             ts = datetime.now(timezone.utc).isoformat()
+            expired = (datetime.now(timezone.utc) - timedelta(minutes=2)).isoformat()
+            conn.execute("""UPDATE mission_outbox SET state='retryable',lease_owner=NULL,leased_at=NULL,
+                         last_error='expired lease reclaimed',updated_at=?
+                         WHERE state='leased' AND leased_at IS NOT NULL AND leased_at<?""", (ts, expired))
             active = "mission_id IN (SELECT id FROM missions WHERE state NOT IN ('draft','completed','failed','cancelled','reported'))"
             if state != "ready":
                 conn.execute(f"""UPDATE provider_bindings SET connection_state='disconnected',recovery_state='needed',
