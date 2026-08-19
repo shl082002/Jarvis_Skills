@@ -458,8 +458,10 @@ def resolve_recovery_debt(conn: sqlite3.Connection, *, mission_id: str, decision
         mission = dict(row)
         if mission["state"] == "draft" or mission["state"] in MISSION_TERMINAL:
             raise ValueError("mission is not eligible for recovery resolution")
-        effective_lost = mission.get("connection_state") not in {"ready", "connected"} or mission.get("recovery_state") == "needed"
-        if not mission.get("provider") or mission.get("recovery_state") != "needed" or not effective_lost:
+        recovery_required = (mission.get("reconciliation_state") == "needed"
+                             or mission.get("recovery_state") == "needed"
+                             or mission.get("connection_state") not in {"ready", "connected"})
+        if not recovery_required:
             raise ValueError("mission is not recovery-required")
         audit = {**requested, "previous_state": mission["state"], "provider": mission["provider"],
                  "thread_id": mission.get("provider_thread_id"), "turn_id": mission.get("current_turn_id"),
@@ -476,6 +478,25 @@ def resolve_recovery_debt(conn: sqlite3.Connection, *, mission_id: str, decision
                      (mission_id,))
         conn.execute("""UPDATE provider_bindings SET recovery_state='acknowledged',
                      reconciliation_reason='lost_evidence_cancelled',updated_at=? WHERE mission_id=?""", (ts, mission_id))
+        for table in ("interaction_requests", "approval_requests"):
+            conn.execute(
+                f"""UPDATE {table} SET state='expired',resolved_at=COALESCE(resolved_at,?),updated_at=?
+                    WHERE mission_id=? AND state IN ('pending','queued','sent','uncertain')""",
+                (ts, ts, mission_id),
+            )
+        conn.execute(
+            """UPDATE interaction_deliveries SET state='failed',
+               last_error='operator recovery cancelled lost evidence',updated_at=?
+               WHERE mission_id=? AND state IN
+               ('queued','attempting','written','retryable','delivery_unknown')""",
+            (ts, mission_id),
+        )
+        conn.execute(
+            """UPDATE mission_outbox SET state='failed',lease_owner=NULL,leased_at=NULL,
+               last_error='operator recovery cancelled lost evidence',updated_at=?
+               WHERE mission_id=? AND state IN ('pending','leased','retryable')""",
+            (ts, mission_id),
+        )
         conn.commit()
         return dict(conn.execute("SELECT * FROM missions WHERE id=?", (mission_id,)).fetchone()), True
     except Exception:
@@ -788,11 +809,12 @@ def reconstruct_missions(conn: sqlite3.Connection) -> list[dict[str, Any]]:
             elif item.get("connection_state") not in {"ready", "connected"}:
                 item["effective_state"] = "provider_disconnected"
                 item["truth_reason"] = item.get("reconciliation_reason") or "provider_disconnected"
-            elif item.get("recovery_state") != "clean" or (
+            elif item.get("reconciliation_state") == "needed" or item.get("recovery_state") != "clean" or (
                 item.get("reconciled_epoch") and item.get("reconciled_epoch") != item.get("connection_epoch")
             ):
                 item["effective_state"] = "recovery_required"
-                item["truth_reason"] = item.get("reconciliation_reason") or "provider_reconciliation_required"
+                item["truth_reason"] = (item.get("reconciliation_reason") or item.get("truth_reason")
+                                        or "provider_reconciliation_required")
             else:
                 item["effective_state"] = item["state"]
                 item["truth_reason"] = None

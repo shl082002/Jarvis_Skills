@@ -10,7 +10,7 @@ from unittest.mock import patch
 import app as cockpit_app
 from fastapi import HTTPException
 from mission_ledger import bind_provider
-from mission_service import MissionFeatures, MissionService
+from mission_service import MissionFeatures, MissionService, ProviderUnavailable
 from providers.codex.daemon import ensure_token_file
 from providers.fake import FakeCodexProvider
 
@@ -91,6 +91,59 @@ class RecoveryResolutionTests(unittest.TestCase):
             self.assertEqual(denied.exception.status_code, 401)
             result = cockpit_app.mission_resolve_recovery(draft["id"], body, authorization=f"Bearer {token}")
         self.assertEqual(result["mission"]["state"], "cancelled")
+
+    def test_mission_level_recovery_debt_is_projected_and_resolution_neutralizes_delivery(self) -> None:
+        draft = self.mission(state="running", recovery="clean", connection="connected")
+        approval = self.service.observe_request(draft["id"], {
+            "id": 0, "method": "item/commandExecution/requestApproval",
+            "params": {"threadId": f"thread-{draft['id']}", "turnId": f"turn-{draft['id']}",
+                       "itemId": "exec-zero", "command": "python3 verify.py"},
+        })
+        self.service.provider = FakeCodexProvider(fail=RuntimeError("provider restarted"))
+        with self.assertRaises(ProviderUnavailable):
+            self.service.decide_approval(
+                approval["id"], decision="approve", grantor="principal", idempotency_key="delivery-zero",
+            )
+        conn = self.service._conn()
+        conn.execute("UPDATE missions SET reconciliation_state='needed' WHERE id=?", (draft["id"],))
+        conn.execute("""UPDATE provider_bindings SET connection_state='connected',recovery_state='clean',
+                     reconciliation_reason=NULL WHERE mission_id=?""", (draft["id"],))
+        conn.commit(); conn.close()
+
+        projected = self.service.mission(draft["id"])
+        self.assertEqual(projected["effective_state"], "recovery_required")
+        self.assertEqual(projected["recovery_state"], "clean")
+        self.assertTrue(cockpit_app._recovery_action(projected)["available"])
+        self.assertFalse(self.service.health()["default_path"]["safe"])
+
+        result = self.service.resolve_recovery(
+            draft["id"], decision="cancel_lost_evidence",
+            reason="provider restart lost acknowledgement evidence", grantor="principal",
+            idempotency_key="resolve-inconsistent-row",
+        )
+        self.assertEqual(result["mission"]["state"], "cancelled")
+        self.assertEqual(result["mission"]["reconciliation_state"], "acknowledged")
+        self.assertEqual(self.service.reports(draft["id"])["items"], [])
+        conn = self.service._conn()
+        request_state = conn.execute(
+            "SELECT state FROM approval_requests WHERE mission_id=?", (draft["id"],)
+        ).fetchone()[0]
+        delivery_state = conn.execute(
+            "SELECT state FROM interaction_deliveries WHERE mission_id=?", (draft["id"],)
+        ).fetchone()[0]
+        outbox = conn.execute(
+            "SELECT state,last_error FROM mission_outbox WHERE mission_id=? AND operation='approval.respond'",
+            (draft["id"],),
+        ).fetchone()
+        conn.close()
+        self.assertEqual(request_state, "expired")
+        self.assertEqual(delivery_state, "failed")
+        self.assertEqual(outbox[0], "failed")
+        self.assertIn("cancelled lost evidence", outbox[1])
+        self.assertEqual(self.service.health()["queue_depth"], 0)
+        self.assertEqual(self.service.health()["reconciliation_count"], 0)
+        self.service.provider = FakeCodexProvider()
+        self.assertTrue(self.service.health()["default_path"]["safe"])
 
 
 if __name__ == "__main__":

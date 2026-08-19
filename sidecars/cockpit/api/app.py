@@ -258,8 +258,7 @@ def _require_recovery_authority(authorization: str) -> None:
 
 
 def _recovery_action(mission: dict) -> dict:
-    available = (mission.get("recovery_state") == "needed"
-                 and mission.get("effective_state") in {"provider_disconnected", "recovery_required"})
+    available = mission.get("effective_state") in {"provider_disconnected", "recovery_required"}
     return {"available": available,
             "decision": "cancel_lost_evidence" if available else None,
             "reason": ("Operator may acknowledge unrecoverable evidence and cancel without a report."
