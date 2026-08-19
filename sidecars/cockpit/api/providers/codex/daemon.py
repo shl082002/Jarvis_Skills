@@ -52,6 +52,7 @@ class InteractionInbox:
             "item/commandExecution/outputDelta", "item/fileChange/outputDelta",
             "item/fileChange/patchUpdated", "thread/tokenUsage/updated",
             "turn/started", "turn/completed", "error", "warning",
+            "item/started", "item/completed",
         }:
             return
         with self._lock:

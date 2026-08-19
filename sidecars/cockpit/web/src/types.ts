@@ -51,13 +51,15 @@ export type AgentRun = {
   last_beat_at: string;
   ended_at: string | null;
   mission_id?: string;
+  objective?: string;
   source?: "codex-app-server" | "mission-ledger" | string;
   provider_state?: string;
 };
 
-export type RunEvent = { id: number; type: string; payload: { message?: string; level?: string; status?: string; agent_id?: string; source?: string }; task_id: string | null; run_id: string; created_at: string };
+export type RunEvent = { id: number | string; type: string; payload: { message?: string; level?: string; status?: string; agent_id?: string; source?: string }; task_id: string | null; run_id: string; created_at: string };
+export type ProviderTraceEvent = { id: number; source: string; event_type: string; observed_at: string; payload: unknown };
 export type StructuredReport = { id: string; mission_id: string; kind: "worker" | "synthesized"; content: { summary: string; outcome: string; evidence: string[]; remaining: string }; provenance: Record<string, unknown>; receipt_id: string; created_at: string };
-export type RunExplain = { ok: boolean; run: AgentRun; task: ControlTask | null; live: LiveAgent | null; events: RunEvent[]; report: { path: string; available: boolean; status?: "available" | "missing"; items?: StructuredReport[]; synthesized?: StructuredReport | null }; source?: string; actions?: { interrupt?: { available: boolean; reason: string }; continue?: { available: boolean; reason: string } } };
+export type RunExplain = { ok: boolean; run: AgentRun; task: ControlTask | null; live: LiveAgent | null; events: RunEvent[]; provider_trace?: { items: ProviderTraceEvent[]; total: number; truncated: number; limit: number }; report: { path: string; available: boolean; status?: "available" | "missing"; items?: StructuredReport[]; synthesized?: StructuredReport | null }; source?: string; actions?: { interrupt?: { available: boolean; reason: string }; continue?: { available: boolean; reason: string } } };
 
 export type DesktopHandoff = {
   mode: "new-desktop-task-fallback"; same_thread_attachment: "unproven"; seamless_takeover: false;

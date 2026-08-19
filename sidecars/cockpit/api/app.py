@@ -21,6 +21,7 @@ from gauntlet_flag import read_gauntlet, set_gauntlet
 from morning_open import read_morning, set_morning
 from mode import write_mode
 from mission_service import MissionFeatures, MissionService, ProviderUnavailable, configured_mission_service
+from mission_timeline import project_timeline
 from project import project
 from room import room
 from services import control, list_services
@@ -158,7 +159,8 @@ def _mission_run(mission: dict) -> dict:
     }
     return {
         "id": f"mission:{mission['id']}", "mission_id": mission["id"], "task_id": None,
-        "agent_id": "jarvis", "role": "mission supervisor", "mission": mission["objective"],
+        "agent_id": "jarvis", "role": "mission supervisor", "mission": mission["title"],
+        "objective": mission["objective"],
         "phase": "provider control", "status": statuses.get(mission["state"], "unknown"),
         "report_path": "", "started_at": mission["created_at"],
         "last_beat_at": mission["last_observed_at"] or mission["updated_at"],
@@ -673,20 +675,10 @@ def runs_explain(run_id: str) -> dict:
         events = service.events(mission_id)
         interactions = service.interaction_history(mission_id)
         reports = service.reports(mission_id)
-        interaction_events = [{
-            "id": f"interaction:{item['id']}", "type": f"{item['kind']}.{item['state']}",
-            "payload": {"message": (item.get("consequence") or "Jarvis needs your answer"),
-                        "level": "needs-you", "source": "mission-ledger", "status": item["state"]},
-            "task_id": None, "run_id": run_id, "created_at": item["updated_at"],
-        } for item in interactions]
+        projected = project_timeline(events, run_id=run_id, interactions=interactions, reports=reports["items"])
         return {
             "ok": True, "run": _mission_run(mission), "task": None, "live": None,
-            "events": [{
-                "id": event["id"], "type": event["event_type"], "payload": {
-                    "message": _event_summary(event), "level": "observed",
-                    "source": event["source"], "status": event["event_type"],
-                }, "task_id": None, "run_id": run_id, "created_at": event["observed_at"],
-            } for event in events] + interaction_events,
+            "events": projected["timeline"], "provider_trace": projected["provider_trace"],
             "report": {"path": "", "available": reports["status"] == "available",
                        "status": reports["status"], "items": reports["items"],
                        "synthesized": reports["synthesized"]}, "source": mission["source"],
