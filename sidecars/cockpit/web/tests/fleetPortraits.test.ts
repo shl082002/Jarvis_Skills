@@ -11,9 +11,10 @@ const expected = {
   happy: "/assets/jarvis/fleet/happy.png",
   jocasta: "/assets/jarvis/fleet/jocasta.png",
   pepper: "/assets/jarvis/fleet/pepper.png",
+  u: "/assets/jarvis/fleet/u.png",
 };
 
-test("portrait registry contains exactly the six approved fleet identities", () => {
+test("portrait registry contains exactly the seven approved fleet identities", () => {
   assert.deepEqual(FLEET_PORTRAITS, expected);
 });
 
@@ -26,18 +27,17 @@ test("portrait selection is status independent", () => {
   for (const status of [undefined, "ready", "running", "waiting_for_user", "failed", "unknown"]) assert.equal(getFleetPortrait("friday", status), expected.friday);
 });
 
-test("blank unknown and U do not resolve to canonical image portraits", () => {
+test("blank and unknown identities do not resolve to canonical image portraits", () => {
   assert.equal(getFleetPortrait(""), null);
   assert.equal(getFleetPortrait("thor"), null);
-  assert.equal(getFleetPortrait("u"), null);
+  assert.equal(getFleetPortrait(" U "), expected.u);
 });
 
 test("all registered public portrait files exist", () => {
   for (const path of Object.values(FLEET_PORTRAITS)) assert.equal(existsSync(resolve(process.cwd(), `public${path}`)), true, path);
 });
 
-test("RoleSigil retains the U vector and generic vector fallback", () => {
+test("RoleSigil retains the generic vector fallback", () => {
   const source = readFileSync(resolve(process.cwd(), "src/components/RoleSigil.tsx"), "utf8");
-  assert.match(source, /VECTOR_PORTRAITS[\s\S]*u:\s*<>/);
   assert.match(source, /VECTOR_PORTRAITS\[normalized\]\s*\?\?/);
 });

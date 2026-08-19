@@ -5,6 +5,7 @@ export const FLEET_PORTRAITS = Object.freeze({
   happy: "/assets/jarvis/fleet/happy.png",
   jocasta: "/assets/jarvis/fleet/jocasta.png",
   pepper: "/assets/jarvis/fleet/pepper.png",
+  u: "/assets/jarvis/fleet/u.png",
 } as const);
 
 export function normalizeFleetAgentId(agentId: string) {
