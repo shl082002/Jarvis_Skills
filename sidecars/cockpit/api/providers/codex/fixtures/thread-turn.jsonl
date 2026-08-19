@@ -1,0 +1,8 @@
+{"id":2,"result":{"thread":{"id":"thread-fixture","status":{"type":"idle"},"turns":[]}}}
+{"method":"thread/started","params":{"thread":{"id":"thread-fixture","status":{"type":"idle"}},"emittedAtMs":1770000000000}}
+{"id":3,"result":{"turn":{"id":"turn-fixture","status":"inProgress","items":[]}}}
+{"method":"turn/started","params":{"threadId":"thread-fixture","turn":{"id":"turn-fixture","status":"inProgress","items":[]}}}
+{"method":"item/started","params":{"threadId":"thread-fixture","turnId":"turn-fixture","item":{"id":"item-fixture","type":"agentMessage"}}}
+{"method":"item/agentMessage/delta","params":{"threadId":"thread-fixture","turnId":"turn-fixture","itemId":"item-fixture","delta":"Fixture output only"}}
+{"method":"item/completed","params":{"threadId":"thread-fixture","turnId":"turn-fixture","item":{"id":"item-fixture","type":"agentMessage","text":"Fixture output only"}}}
+{"method":"turn/completed","params":{"threadId":"thread-fixture","turn":{"id":"turn-fixture","status":"completed","items":[]}}}

@@ -1,0 +1,2 @@
+{"id":1,"result":{"codexHome":"/private/tmp/jarvis-appserver-home","platformFamily":"unix","platformOs":"macos","userAgent":"Codex Desktop/0.148.0-alpha.9"}}
+{"method":"remoteControl/status/changed","params":{"status":"disabled"}}

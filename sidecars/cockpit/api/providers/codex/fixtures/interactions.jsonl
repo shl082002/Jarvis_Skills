@@ -1,0 +1,5 @@
+{"id":"request-question","method":"item/tool/requestUserInput","params":{"threadId":"thread-fixture","turnId":"turn-fixture","itemId":"item-question","isBlocking":true,"questions":[{"id":"project","header":"Project","question":"Which project?","options":[],"isOther":true,"isSecret":false}]}}
+{"method":"serverRequest/resolved","params":{"requestId":"request-question","threadId":"thread-fixture"}}
+{"id":"request-command","method":"item/commandExecution/requestApproval","params":{"threadId":"thread-fixture","turnId":"turn-fixture","itemId":"item-command","startedAtMs":1770000000100,"command":"echo safe"}}
+{"id":5,"result":{}}
+{"method":"turn/completed","params":{"threadId":"thread-fixture","turn":{"id":"turn-fixture","status":"interrupted","items":[]}}}
