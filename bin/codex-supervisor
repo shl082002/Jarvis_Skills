@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+
+KIT_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+API_ROOT="$KIT_ROOT/sidecars/cockpit/api"
+PYTHON_BIN=${JARVIS_CODEX_SUPERVISOR_PYTHON:-python3}
+
+export PYTHONPATH="$API_ROOT${PYTHONPATH:+:$PYTHONPATH}"
+exec "$PYTHON_BIN" -m providers.codex.daemon

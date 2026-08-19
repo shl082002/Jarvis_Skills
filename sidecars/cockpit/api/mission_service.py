@@ -25,6 +25,7 @@ from mission_ledger import (
 )
 from providers.base import MissionProvider, ProviderUnavailable
 from providers.codex.protocol import ProtocolCompatibility, normalize_observation
+from providers.codex.transport import CodexSupervisorClient, SUPERVISOR_URL
 from store import connect
 
 
@@ -44,11 +45,14 @@ class MissionFeatures:
 
 
 class DisabledProvider:
+    def __init__(self, reason: str = "dedicated App Server provider is not configured") -> None:
+        self.reason = reason
+
     def health(self) -> Mapping[str, Any]:
-        return {"state": "disabled", "reason": "dedicated App Server provider is not configured"}
+        return {"state": "disabled", "reason": self.reason}
 
     def start_mission(self, **_: Any) -> Any:
-        raise ProviderUnavailable("dedicated App Server provider is unavailable")
+        raise ProviderUnavailable(self.reason)
 
 
 class MissionService:
@@ -249,3 +253,18 @@ class MissionService:
             "created_at": mission["created_at"], "updated_at": mission["updated_at"],
             "terminal_at": mission.get("terminal_at"), "source": "codex-app-server" if mission.get("provider") else "mission-ledger",
         }
+
+
+def configured_mission_service(workroom: Path, *, features: MissionFeatures | None = None) -> MissionService:
+    selected = features or MissionFeatures.environment()
+    if not selected.app_server_enabled:
+        return MissionService(workroom, features=selected)
+    token_file = Path(os.environ.get(
+        "JARVIS_CODEX_SUPERVISOR_TOKEN_FILE", workroom / "run/codex-supervisor.token"
+    )).expanduser()
+    base_url = os.environ.get("JARVIS_CODEX_SUPERVISOR_URL", SUPERVISOR_URL)
+    try:
+        provider: MissionProvider = CodexSupervisorClient(token_file=token_file, base_url=base_url)
+    except ValueError as exc:
+        provider = DisabledProvider(f"invalid supervisor configuration: {exc}")
+    return MissionService(workroom, provider=provider, features=selected)

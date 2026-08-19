@@ -18,7 +18,7 @@ from dispatch import deploy_run, explain_run, read_dispatch, stop_run, write_pri
 from gauntlet_flag import read_gauntlet, set_gauntlet
 from morning_open import read_morning, set_morning
 from mode import write_mode
-from mission_service import MissionFeatures, MissionService, ProviderUnavailable
+from mission_service import MissionFeatures, MissionService, ProviderUnavailable, configured_mission_service
 from project import project
 from room import room
 from services import control, list_services
@@ -97,7 +97,7 @@ def compose() -> dict:
         room_state["runs"] = runs
         room_state["events"] = recent_events(wr, 24)
         room_state["missions"] = missions
-        room_state["mission_control"] = MissionService(wr).health()
+        room_state["mission_control"] = configured_mission_service(wr).health()
         room_state["occasion"] = derive_occasion(tasks, runs)
         waiting = next((t for t in tasks if t.get("status") == "waiting_for_user"), None)
         room_state["waiting"] = waiting
@@ -179,7 +179,7 @@ class MissionStartIn(BaseModel):
 
 
 def _missions() -> MissionService:
-    return MissionService(_workroom(), features=MissionFeatures.environment())
+    return configured_mission_service(_workroom(), features=MissionFeatures.environment())
 
 
 @app.get("/api/projects")

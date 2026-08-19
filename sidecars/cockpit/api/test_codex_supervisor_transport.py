@@ -1,0 +1,212 @@
+"""Dedicated supervisor HTTP/auth/idempotency/process ownership tests."""
+from __future__ import annotations
+
+import json
+import os
+import stat
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
+
+from mission_service import MissionFeatures, configured_mission_service
+from providers.base import ProviderStartReceipt, ProviderUnavailable
+from providers.codex.daemon import build_server, ensure_token_file, serve
+from providers.codex.protocol import PINNED_CODEX_CLI_VERSION, ProtocolCompatibility
+from providers.codex.transport import CodexSupervisorClient, validate_token_file
+
+
+class FakeOwnedProvider:
+    def __init__(self, *, delay: float = 0) -> None:
+        self.starts = 0
+        self.stopped = False
+        self.delay = delay
+
+    def health(self) -> dict:
+        return {"state": "ready", "provider": "codex", "protocol_version": PINNED_CODEX_CLI_VERSION}
+
+    def start_mission(self, *, mission_id: str, cwd: str, objective: str,
+                      idempotency_key: str) -> ProviderStartReceipt:
+        self.starts += 1
+        if self.delay:
+            time.sleep(self.delay)
+        manifest = ProtocolCompatibility.pinned_manifest()
+        return ProviderStartReceipt(
+            provider="codex", protocol_version=PINNED_CODEX_CLI_VERSION,
+            thread_id=f"thread-{mission_id}", turn_id=f"turn-{mission_id}",
+            connection_epoch="transport-test", initialized_user_agent=f"Codex Desktop/{PINNED_CODEX_CLI_VERSION}",
+            schema_digest=manifest["aggregate_sha256"],
+            observations=({"method": "turn/started", "params": {"threadId": f"thread-{mission_id}"}},),
+        )
+
+    def stop(self) -> None:
+        self.stopped = True
+
+
+class RunningServer:
+    def __init__(self, root: Path, provider: FakeOwnedProvider, *, state_file: Path | None = None) -> None:
+        self.provider = provider
+        self.token_file = root / "supervisor.token"
+        self.state_file = state_file or root / "supervisor-state.json"
+        self.server = build_server(
+            provider=provider, token_file=self.token_file, state_file=self.state_file,
+            port=0, allow_test_port=True,
+        )
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=serve, args=(self.server, provider), daemon=True)
+        self.thread.start()
+        self.client = CodexSupervisorClient(
+            token_file=self.token_file, base_url=f"http://127.0.0.1:{self.port}",
+            attempts=2, timeout=2, allow_test_port=True,
+        )
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.thread.join(timeout=5)
+        if self.thread.is_alive():
+            raise AssertionError("supervisor HTTP thread did not stop")
+
+
+class SupervisorTransportTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_token_is_random_owner_only_absolute_and_symlinks_fail(self) -> None:
+        token_path = self.root / "run" / "token"
+        token = ensure_token_file(token_path)
+        self.assertGreaterEqual(len(token), 32)
+        self.assertEqual(stat.S_IMODE(token_path.stat().st_mode), 0o600)
+        self.assertEqual(validate_token_file(token_path), token)
+        token_path.chmod(0o640)
+        with self.assertRaises(PermissionError):
+            validate_token_file(token_path)
+        token_path.chmod(0o600)
+        link = self.root / "token-link"
+        link.symlink_to(token_path)
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            validate_token_file(link)
+        with self.assertRaisesRegex(ValueError, "absolute"):
+            ensure_token_file(Path("relative-token"))
+
+    def test_loopback_transport_health_auth_and_no_cors(self) -> None:
+        running = RunningServer(self.root, FakeOwnedProvider())
+        try:
+            health = running.client.health()
+            self.assertEqual(health["state"], "ready")
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{running.port}/v1/missions/start",
+                data=json.dumps({
+                    "mission_id": "M-1", "cwd": "/tmp", "objective": "test",
+                    "idempotency_key": "start-1",
+                }).encode(), headers={"Content-Type": "application/json"}, method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(request, timeout=2)
+            self.assertEqual(caught.exception.code, 401)
+            self.assertIsNone(caught.exception.headers.get("Access-Control-Allow-Origin"))
+        finally:
+            running.close()
+        self.assertTrue(running.provider.stopped)
+
+    def test_start_is_idempotent_across_transport_and_daemon_restart(self) -> None:
+        state = self.root / "state.json"
+        first_provider = FakeOwnedProvider()
+        first = RunningServer(self.root, first_provider, state_file=state)
+        try:
+            one = first.client.start_mission(
+                mission_id="M-1", cwd="/tmp", objective="test", idempotency_key="start-1"
+            )
+            two = first.client.start_mission(
+                mission_id="M-1", cwd="/tmp", objective="test", idempotency_key="start-1"
+            )
+            self.assertEqual(one.thread_id, two.thread_id)
+            self.assertEqual(first_provider.starts, 1)
+        finally:
+            first.close()
+        self.assertEqual(stat.S_IMODE(state.stat().st_mode), 0o600)
+
+        second_provider = FakeOwnedProvider()
+        second = RunningServer(self.root, second_provider, state_file=state)
+        try:
+            restored = second.client.start_mission(
+                mission_id="M-1", cwd="/tmp", objective="test", idempotency_key="start-1"
+            )
+            self.assertEqual(restored.thread_id, one.thread_id)
+            self.assertEqual(second_provider.starts, 0)
+        finally:
+            second.close()
+
+    def test_concurrent_duplicate_requests_share_one_inflight_command(self) -> None:
+        provider = FakeOwnedProvider(delay=0.05)
+        running = RunningServer(self.root, provider)
+        try:
+            def start(_: int) -> str:
+                return running.client.start_mission(
+                    mission_id="M-concurrent", cwd="/tmp", objective="test",
+                    idempotency_key="same-command",
+                ).thread_id
+
+            with ThreadPoolExecutor(max_workers=5) as pool:
+                threads = list(pool.map(start, range(5)))
+            self.assertEqual(set(threads), {"thread-M-concurrent"})
+            self.assertEqual(provider.starts, 1)
+        finally:
+            running.close()
+
+    def test_port_collision_refuses_before_service_start(self) -> None:
+        token = self.root / "token"
+        state = self.root / "state"
+        first = build_server(
+            provider=FakeOwnedProvider(), token_file=token, state_file=state,
+            port=0, allow_test_port=True,
+        )
+        port = first.server_address[1]
+        try:
+            with self.assertRaisesRegex(RuntimeError, "refuses occupied port"):
+                build_server(
+                    provider=FakeOwnedProvider(), token_file=token,
+                    state_file=self.root / "other-state", port=port, allow_test_port=True,
+                )
+        finally:
+            first.server_close()
+            first.commands.stop()
+
+    def test_client_disconnect_retries_then_reports_unavailable(self) -> None:
+        token_path = self.root / "token"
+        ensure_token_file(token_path)
+        client = CodexSupervisorClient(token_file=token_path, attempts=2)
+        with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("connection refused")) as opened:
+            health = client.health()
+        self.assertEqual(opened.call_count, 2)
+        self.assertEqual(health["state"], "unavailable")
+        self.assertIn("2 attempts", health["reason"])
+
+    def test_api_configuration_selects_client_without_spawning_child(self) -> None:
+        workroom = self.root / ".jarvis"
+        workroom.mkdir()
+        token_path = workroom / "run/token"
+        with patch.dict(os.environ, {"JARVIS_CODEX_SUPERVISOR_TOKEN_FILE": str(token_path)}):
+            service = configured_mission_service(
+                workroom, features=MissionFeatures(True, True, False)
+            )
+        self.assertIsInstance(service.provider, CodexSupervisorClient)
+        self.assertFalse(hasattr(service.provider, "start"))
+        with patch.dict(os.environ, {"JARVIS_CODEX_SUPERVISOR_URL": "http://0.0.0.0:5681"}):
+            invalid = configured_mission_service(
+                workroom, features=MissionFeatures(True, True, False)
+            )
+        self.assertEqual(invalid.provider.health()["state"], "disabled")
+        self.assertIn("invalid supervisor configuration", invalid.provider.health()["reason"])
+
+
+if __name__ == "__main__":
+    unittest.main()

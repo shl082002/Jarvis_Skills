@@ -120,6 +120,10 @@ class CodexStdioSupervisor:
             provider="codex", protocol_version=PINNED_CODEX_CLI_VERSION,
             thread_id=thread_id, turn_id=turn_id, connection_epoch=self._epoch,
             initialized_user_agent=self._user_agent, schema_digest=self._schema_digest,
+            observations=(
+                {"method": "thread/started", "params": {"threadId": thread_id, "thread": thread}},
+                {"method": "turn/started", "params": {"threadId": thread_id, "turn": turn}},
+            ),
         )
 
     def request(self, method: str, params: dict[str, Any], timeout: float = 20.0) -> dict[str, Any]:
@@ -175,6 +179,12 @@ class CodexStdioSupervisor:
     def stop(self) -> None:
         process = self._process
         self._state = "stopped"
+        pending, self._pending = self._pending, {}
+        for result_queue in pending.values():
+            try:
+                result_queue.put_nowait({"error": {"message": "supervisor stopping"}})
+            except queue.Full:
+                pass
         if process and process.poll() is None:
             process.terminate()
             try:
