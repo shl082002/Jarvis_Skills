@@ -5,6 +5,7 @@ import asyncio
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from workroom_watcher import SharedWorkroomWatcher
 
@@ -44,6 +45,15 @@ class SharedWorkroomWatcherTests(unittest.IsolatedAsyncioTestCase):
             await watcher.stop()
             self.assertFalse(watcher.running)
             self.assertTrue(finalized.is_set())
+
+    async def test_api_lifespan_starts_one_watcher_and_shutdown_releases_it(self) -> None:
+        import app as cockpit_app
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(cockpit_app, "WORKROOM", Path(tmp)):
+            async with cockpit_app.lifespan(cockpit_app.app):
+                self.assertIsNotNone(cockpit_app.shared_watcher)
+                self.assertTrue(cockpit_app.shared_watcher.running)
+            self.assertIsNone(cockpit_app.shared_watcher)
 
 
 if __name__ == "__main__":

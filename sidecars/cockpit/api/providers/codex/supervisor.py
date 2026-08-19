@@ -20,6 +20,7 @@ from .protocol import (
     normalize_observation,
     parse_jsonrpc_line,
 )
+from providers.base import ProviderStartReceipt
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,8 @@ class CodexStdioSupervisor:
         self._write_lock = threading.Lock()
         self._next_id = 1
         self._epoch = ""
+        self._schema_digest = ""
+        self._user_agent = ""
         self._state = "stopped"
         self._retries = self._reconnects = self._malformed = self._unknown = self._orphans = 0
 
@@ -84,7 +87,40 @@ class CodexStdioSupervisor:
             self.stop()
             raise RuntimeError(reason)
         self.notify("initialized", {})
+        self._schema_digest = installed_digest
+        self._user_agent = user_agent
         self._state = "ready"
+
+    def health(self) -> dict[str, Any]:
+        metrics = self.metrics()
+        return {**metrics.__dict__, "provider": "codex", "protocol_version": PINNED_CODEX_CLI_VERSION}
+
+    def start_mission(self, *, mission_id: str, cwd: str, objective: str,
+                      idempotency_key: str) -> ProviderStartReceipt:
+        if self._state != "ready":
+            raise RuntimeError("App Server supervisor is not ready")
+        thread_result = self.request("thread/start", {
+            "cwd": cwd, "sandbox": "workspace-write", "approvalPolicy": "on-request",
+            "ephemeral": False,
+        })
+        thread = thread_result.get("thread") or {}
+        thread_id = thread.get("id")
+        if not isinstance(thread_id, str) or not thread_id:
+            raise RuntimeError("thread/start did not acknowledge a thread id")
+        turn_result = self.request("turn/start", {
+            "threadId": thread_id,
+            "input": [{"type": "text", "text": objective}],
+            "clientUserMessageId": idempotency_key,
+        })
+        turn = turn_result.get("turn") or {}
+        turn_id = turn.get("id")
+        if not isinstance(turn_id, str) or not turn_id:
+            raise RuntimeError("turn/start did not acknowledge a turn id")
+        return ProviderStartReceipt(
+            provider="codex", protocol_version=PINNED_CODEX_CLI_VERSION,
+            thread_id=thread_id, turn_id=turn_id, connection_epoch=self._epoch,
+            initialized_user_agent=self._user_agent, schema_digest=self._schema_digest,
+        )
 
     def request(self, method: str, params: dict[str, Any], timeout: float = 20.0) -> dict[str, Any]:
         request_id = self._next_id

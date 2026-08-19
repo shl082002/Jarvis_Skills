@@ -7,7 +7,7 @@ import queue
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from mission_service import MissionFeatures, MissionService, ProviderUnavailable
 from providers.codex.supervisor import CodexStdioSupervisor, _installed_schema_digest
@@ -141,6 +141,24 @@ class SupervisorBoundaryTests(unittest.TestCase):
         self.assertEqual(metrics.unknown_events, 1)
         self.assertEqual(metrics.malformed_frames, 1)
         self.assertEqual(metrics.state, "disconnected")
+
+    def test_supervisor_start_requires_acknowledged_thread_and_turn_ids(self) -> None:
+        with patch.dict(os.environ, {"JARVIS_CODEX_SUPERVISOR_PROCESS": "1"}):
+            supervisor = CodexStdioSupervisor(lambda _: None)
+        manifest = ProtocolCompatibility.pinned_manifest()
+        supervisor._state = "ready"
+        supervisor._epoch = "epoch-real-boundary"
+        supervisor._user_agent = "Codex Desktop/0.148.0-alpha.9"
+        supervisor._schema_digest = manifest["aggregate_sha256"]
+        supervisor.request = Mock(side_effect=[
+            {"thread": {"id": "thread-ack"}}, {"turn": {"id": "turn-ack"}},
+        ])
+        receipt = supervisor.start_mission(
+            mission_id="M-test", cwd="/tmp/project", objective="Inspect only",
+            idempotency_key="start-1",
+        )
+        self.assertEqual((receipt.thread_id, receipt.turn_id), ("thread-ack", "turn-ack"))
+        self.assertEqual(supervisor.request.call_args_list[1].args[0], "turn/start")
 
 
 if __name__ == "__main__":

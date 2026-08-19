@@ -50,10 +50,28 @@ export type AgentRun = {
   started_at: string;
   last_beat_at: string;
   ended_at: string | null;
+  mission_id?: string;
+  source?: "codex-app-server" | "mission-ledger" | string;
+  provider_state?: string;
 };
 
-export type RunEvent = { id: number; type: string; payload: { message?: string; level?: string; status?: string; agent_id?: string }; task_id: string | null; run_id: string; created_at: string };
-export type RunExplain = { ok: boolean; run: AgentRun; task: ControlTask | null; live: LiveAgent | null; events: RunEvent[]; report: { path: string; available: boolean } };
+export type RunEvent = { id: number; type: string; payload: { message?: string; level?: string; status?: string; agent_id?: string; source?: string }; task_id: string | null; run_id: string; created_at: string };
+export type RunExplain = { ok: boolean; run: AgentRun; task: ControlTask | null; live: LiveAgent | null; events: RunEvent[]; report: { path: string; available: boolean }; source?: string; actions?: { interrupt?: { available: boolean; reason: string } } };
+
+export type MissionProjection = {
+  id: string; schema_version: number; project_id: string; title: string; objective: string;
+  state: string; state_revision: number; reconciliation_state: string;
+  provider: string | null; provider_thread_id: string | null; current_turn_id: string | null;
+  connection_state: string | null; last_observed_at: string | null; created_at: string;
+  updated_at: string; terminal_at: string | null; source: string;
+};
+
+export type MissionControlHealth = {
+  enabled: boolean; shadow: boolean; commands: boolean;
+  provider: { state: string; reason?: string; provider?: string };
+  queue_depth: number; inflight: number; retries: number; orphan_count: number;
+  reconciliation_count: number;
+};
 
 export type CockpitState = {
   generated_at: string;
@@ -102,4 +120,6 @@ export type CockpitState = {
     tracker_mode?: string;
     pcr_root?: string;
   };
+  missions?: MissionProjection[];
+  mission_control?: MissionControlHealth;
 };
