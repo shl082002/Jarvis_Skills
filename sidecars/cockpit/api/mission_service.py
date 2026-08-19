@@ -671,6 +671,7 @@ class MissionService:
 
     def publish_report(self, mission_id: str, *, report_kind: str, content: Mapping[str, Any],
                        provenance: Mapping[str, Any], receipt_id: str) -> dict[str, Any]:
+        """Compatibility ingestion only; automatic Reported is provider-evidence bound."""
         if report_kind not in {"worker", "synthesized"}:
             raise ValueError("report kind must be worker or synthesized")
         required = {"summary", "outcome", "evidence", "remaining"}
@@ -682,15 +683,11 @@ class MissionService:
                 raise ValueError("unknown mission")
             report = record_report(
                 conn, report_id=f"report-{uuid.uuid4()}", mission_id=mission_id,
-                report_kind=report_kind, content=content, provenance=provenance, receipt_id=receipt_id,
+                report_kind=report_kind, content=content,
+                provenance={"mode": "manual-compatibility", "submitted": dict(provenance)},
+                receipt_id=receipt_id,
             )
             conn.commit()
-            mission = get_mission(conn, mission_id)
-            if report_kind == "synthesized" and mission and mission["state"] in {"completed", "failed", "cancelled"}:
-                transition_mission(
-                    conn, mission_id=mission_id, to_state="reported",
-                    expected_revision=mission["state_revision"], reason="synthesized report receipt recorded",
-                )
             return self._report_projection(report)
         finally:
             conn.close()

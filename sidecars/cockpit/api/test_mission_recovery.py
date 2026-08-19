@@ -155,7 +155,8 @@ class MissionRecoveryTests(unittest.TestCase):
             receipt_id="receipt-synthesis",
         )
         self.assertEqual(synthesized["receipt_id"], "receipt-synthesis")
-        self.assertEqual(self.service.mission(self.mission_id)["state"], "reported")
+        self.assertEqual(synthesized["provenance"]["mode"], "manual-compatibility")
+        self.assertEqual(self.service.mission(self.mission_id)["state"], "completed")
 
 
 if __name__ == "__main__":
