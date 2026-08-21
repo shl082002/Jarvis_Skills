@@ -1,11 +1,12 @@
 import type { ServiceItem } from "../types";
+import { normalizeServiceEnvironment } from "./serviceEnvironment.ts";
 
 export type ProductNode = { id: string; label: string; status: string; environment: string; role: string; endpoint: string; detail?: string; synthetic: boolean };
 export type ProductEdge = { id: string; source: string; target: string; state: "active" | "idle" | "configured" | "blocked" };
 export type ProductRoute = { id: "b2c" | "corporate"; title: string; nodes: ProductNode[]; edges: ProductEdge[] };
 
 function coreNode(item: ServiceItem | undefined, id: string, label: string, role: string): ProductNode {
-  return { id, label, status: item?.status || "unobserved", environment: item?.environment || "local", role: item?.role || role, endpoint: item?.port != null ? `127.0.0.1:${item.port}` : "No observed endpoint", detail: item ? `${item.name}${item.detail ? ` · ${item.detail}` : ""}` : `${id} not observed`, synthetic: !item };
+  return { id, label, status: item?.status || "unobserved", environment: normalizeServiceEnvironment(item?.environment, "local"), role: item?.role || role, endpoint: item?.port != null ? `127.0.0.1:${item.port}` : "No observed endpoint", detail: item ? `${item.name}${item.detail ? ` · ${item.detail}` : ""}` : `${id} not observed`, synthetic: !item };
 }
 
 export function usesObservedSharedService(source: ServiceItem | undefined, shared: ServiceItem | undefined): boolean {
@@ -19,7 +20,7 @@ function sharedServicesNode(source: ServiceItem | undefined, shared: ServiceItem
   if (usesObservedSharedService(source, shared)) {
     return { ...coreNode(shared, id, "Local Shared Services", "shared-api"), environment: "local", synthetic: false };
   }
-  return { id, label: "Configured Test Services", status: "configured", environment: source?.upstream_env || "test", role: "local test plane", endpoint: `${source?.upstream || "Local test plane"} · not observed`, detail: source?.upstream_url, synthetic: true };
+  return { id, label: "Configured Test Services", status: "configured", environment: normalizeServiceEnvironment(source?.upstream_env, "test"), role: "local test plane", endpoint: `${source?.upstream || "Local test plane"} · not observed`, detail: source?.upstream_url, synthetic: true };
 }
 
 function observedEdgeState(left: ServiceItem | undefined, right: ServiceItem | undefined): ProductEdge["state"] {

@@ -44,6 +44,13 @@ test("B2C test services use local test-plane upstream metadata", () => {
   assert.deepEqual({ label: shared.label, role: shared.role, endpoint: shared.endpoint, status: shared.status, environment: shared.environment, detail: shared.detail, synthetic: shared.synthetic }, { label: "Configured Test Services", role: "local test plane", endpoint: "Hotel APIs · not observed", status: "configured", environment: "test", detail: "http://test.example", synthetic: true });
 });
 
+test("presents a configured local-test upstream as test", () => {
+  const route = buildActiveProductRoutes([
+    service("concierge-proxy", "up", { upstream: "Hotel APIs", upstream_env: "local-test", upstream_url: "http://test.example" }),
+  ])[0];
+  assert.equal(route.nodes.at(-1)?.environment, "test");
+});
+
 test("B2C uses the observed local shared service on its registered 8080 route", () => {
   const route = buildActiveProductRoutes([
     service("concierge-website"),

@@ -4,6 +4,7 @@ import "@xyflow/react/dist/style.css";
 import { harnessEdge, harnessNodeTypes, serviceGraphNode, type GraphNode } from "./HarnessGraphPrimitives";
 import type { ServiceItem } from "../types";
 import { usesObservedSharedService } from "../lib/productTopology";
+import { normalizeServiceEnvironment } from "../lib/serviceEnvironment.ts";
 
 export function HarnessGraph({ items }: { items: ServiceItem[] }) {
   const [focusedNode, setFocusedNode] = useState<string | null>(null);
@@ -13,7 +14,7 @@ export function HarnessGraph({ items }: { items: ServiceItem[] }) {
     const website = byName.get("concierge-website"); const proxy = byName.get("concierge-proxy");
     const corporateFrontend = byName.get("corporate-frontend"); const corporateBackend = byName.get("corporate-backend"); const sharedSource = proxy ?? corporateBackend; const shared = byName.get("shared-service");
     const observedShared = usesObservedSharedService(sharedSource, shared);
-    const sharedNode = observedShared ? serviceGraphNode(shared, "shared-microservices", 760, 260) : { id: "shared-microservices", type: "harness" as const, position: { x: 760, y: 260 }, data: { label: sharedSource?.upstream || "Shared Microservices", status: "configured", environment: sharedSource?.upstream_env || "unknown", role: "microservices", endpoint: "Configured shared plane", detail: sharedSource?.upstream_url } };
+    const sharedNode = observedShared ? serviceGraphNode(shared, "shared-microservices", 760, 260) : { id: "shared-microservices", type: "harness" as const, position: { x: 760, y: 260 }, data: { label: sharedSource?.upstream || "Shared Microservices", status: "configured", environment: normalizeServiceEnvironment(sharedSource?.upstream_env), role: "microservices", endpoint: "Configured shared plane", detail: sharedSource?.upstream_url } };
     if (observedShared) {
       sharedNode.data.label = "Local Shared Services";
       sharedNode.data.environment = "local";
