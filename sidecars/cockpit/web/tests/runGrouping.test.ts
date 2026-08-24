@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_RUN_FILTERS, defaultHistoryWindow, filterRuns, groupHistoricalRuns, groupRunsByLocalDate, orderRuns, runTimestamp } from "../src/lib/runGrouping.ts";
+import { ATTENTION_RUN_STATUSES, DEFAULT_RUN_FILTERS, defaultHistoryWindow, filterRuns, groupHistoricalRuns, groupRunsByLocalDate, orderRuns, runTimestamp } from "../src/lib/runGrouping.ts";
 import type { AgentRun } from "../src/types.ts";
 
 const run = (id: string, status: string, agent_id = "friday", times: Partial<AgentRun> = {}): AgentRun => ({ id, status, agent_id, task_id: null, role: "builder", mission: id, phase: "build", report_path: "", started_at: "2026-08-17T08:00:00Z", last_beat_at: "2026-08-17T09:00:00Z", ended_at: null, ...times });
@@ -25,7 +25,9 @@ test("same-agent same-local-date history collapses with status mix while agents 
 });
 
 test("active runs are never collapsed into history", () => {
-  assert.equal(groupHistoricalRuns([run("active", "running")]).length, 0);
+  const stale = { ...run("active", "running"), telemetry_freshness: "stale" as const, telemetry_age_seconds: 301 };
+  assert.equal(groupHistoricalRuns([stale]).length, 0);
+  assert.equal(ATTENTION_RUN_STATUSES.has(stale.status), false);
 });
 
 test("filters compose with AND semantics across time status agent and search without mutation", () => {

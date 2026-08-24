@@ -81,7 +81,7 @@ class CodexCollabTests(unittest.TestCase):
         self.assertNotEqual(restarted["started_at"], "2000-01-01T00:00:00+00:00")
         self.assertEqual(restarted["started_at"], restarted["last_beat_at"])
 
-    def test_stale_active_run_projects_unknown_but_terminal_remains_truthful(self) -> None:
+    def test_stale_active_run_preserves_lifecycle_and_reports_telemetry_age(self) -> None:
         self.record("collab:stale")
         terminal = self.record("collab:done", status="done")
         with sqlite3.connect(db_path(self.wr)) as conn:
@@ -90,8 +90,34 @@ class CodexCollabTests(unittest.TestCase):
                 ("2000-01-01T00:00:00+00:00", "collab:stale", terminal["id"]),
             )
         runs = {run["id"]: run for run in list_runs(self.wr)}
-        self.assertEqual(runs["collab:stale"]["status"], "unknown")
+        self.assertEqual(runs["collab:stale"]["status"], "running")
+        self.assertEqual(runs["collab:stale"]["telemetry_freshness"], "stale")
+        self.assertGreater(runs["collab:stale"]["telemetry_age_seconds"], 300)
         self.assertEqual(runs["collab:done"]["status"], "done")
+
+    def test_missing_or_malformed_observation_preserves_active_lifecycle(self) -> None:
+        self.record("collab:missing")
+        self.record("collab:malformed")
+        with sqlite3.connect(db_path(self.wr)) as conn:
+            conn.execute("UPDATE agent_runs SET last_beat_at='' WHERE id=?", ("collab:missing",))
+            conn.execute("UPDATE agent_runs SET last_beat_at='not-a-timestamp' WHERE id=?", ("collab:malformed",))
+        runs = {run["id"]: run for run in list_runs(self.wr)}
+        for run_id in ("collab:missing", "collab:malformed"):
+            self.assertEqual(runs[run_id]["status"], "running")
+            self.assertEqual(runs[run_id]["telemetry_freshness"], "unavailable")
+            self.assertIsNone(runs[run_id]["telemetry_age_seconds"])
+
+    def test_waiting_for_user_is_explicit_active_truth_and_terminal_states_remain_monotonic(self) -> None:
+        waiting = self.record("collab:waiting", status="waiting_for_user")
+        self.assertEqual(waiting["status"], "waiting_for_user")
+        self.assertIsNone(waiting["ended_at"])
+        for status in ("done", "failed", "stopped"):
+            run_id = f"collab:{status}"
+            terminal = self.record(run_id, status=status)
+            self.assertEqual(terminal["status"], status)
+            self.assertIsNotNone(terminal["ended_at"])
+            with self.assertRaisesRegex(ValueError, "terminal run"):
+                self.record(run_id, status="running")
 
     def test_invalid_fields_and_task_association_are_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "agent id"):

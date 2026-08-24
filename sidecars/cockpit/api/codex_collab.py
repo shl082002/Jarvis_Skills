@@ -18,7 +18,7 @@ FLEET_ROLES = {
     "happy": "ops",
 }
 PHASES = frozenset({"scout", "build", "verify", "blocked", "idle"})
-STATUSES = frozenset({"running", "done", "failed", "stopped"})
+STATUSES = frozenset({"running", "waiting_for_user", "done", "failed", "stopped"})
 ROLE_RE = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")
 
 

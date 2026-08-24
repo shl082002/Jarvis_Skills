@@ -50,6 +50,8 @@ export type AgentRun = {
   started_at: string;
   last_beat_at: string;
   ended_at: string | null;
+  telemetry_freshness?: "fresh" | "stale" | "unavailable";
+  telemetry_age_seconds?: number | null;
   mission_id?: string;
   objective?: string;
   source?: "codex-app-server" | "mission-ledger" | string;

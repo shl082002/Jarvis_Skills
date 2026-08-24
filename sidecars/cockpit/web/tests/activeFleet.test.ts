@@ -21,6 +21,12 @@ test("waiting for the principal is prioritized before running work", () => {
   assert.deepEqual(model.groups.map(({ lead }) => lead.id), ["waiting-old", "running-new"]);
 });
 
+test("stale telemetry keeps running and waiting runs on the active board", () => {
+  const stale = { ...run("quiet", "running"), telemetry_freshness: "stale" as const, telemetry_age_seconds: 301 };
+  const waiting = { ...run("answer", "waiting_for_user"), telemetry_freshness: "stale" as const, telemetry_age_seconds: 601 };
+  assert.deepEqual(buildActiveFleet([stale, waiting]).groups[0].runs.map(({ id }) => id), ["answer", "quiet"]);
+});
+
 test("recency then id breaks equal-priority ties deterministically", () => {
   const group = buildActiveFleet([run("old", "running", "friday", "2026-08-18T09:00:00Z"), run("zeta", "running"), run("alpha", "running")]).groups[0];
   assert.deepEqual(group.runs.map(({ id }) => id), ["alpha", "zeta", "old"]);

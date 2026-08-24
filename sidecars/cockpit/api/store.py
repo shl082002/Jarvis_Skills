@@ -230,19 +230,19 @@ def update_task(workroom: Path, task_id: str, **fields: str) -> dict:
 
 def _project_run(row: sqlite3.Row) -> dict:
     item = dict(row)
-    if item.get("status") not in RUN_ACTIVE_STATUSES:
-        return item
     try:
         last_beat = datetime.fromisoformat(
             str(item.get("last_beat_at") or "").replace("Z", "+00:00")
         )
         if last_beat.tzinfo is None:
             last_beat = last_beat.replace(tzinfo=timezone.utc)
-        age = (datetime.now(timezone.utc) - last_beat).total_seconds()
+        age = max(0, int((datetime.now(timezone.utc) - last_beat).total_seconds()))
     except (TypeError, ValueError):
-        age = RUN_FRESH_SECONDS + 1
-    if age > RUN_FRESH_SECONDS:
-        item["status"] = "unknown"
+        item["telemetry_freshness"] = "unavailable"
+        item["telemetry_age_seconds"] = None
+        return item
+    item["telemetry_freshness"] = "fresh" if age <= RUN_FRESH_SECONDS else "stale"
+    item["telemetry_age_seconds"] = age
     return item
 
 
