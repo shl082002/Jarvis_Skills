@@ -1,5 +1,6 @@
-> Bibliography / allowlist only. Teaching content will live in `notes/`.
+> Bibliography only. Teaching lives in `notes/`.
 
-# S06 — Research sources (Phase 2)
-
-> Reserved. Populate when subject status is `active`.
+| Source | Why |
+|--------|-----|
+| Testing Library guiding principles | Behavior over implementation |
+| xUnit / industry flake guidance | Determinism |

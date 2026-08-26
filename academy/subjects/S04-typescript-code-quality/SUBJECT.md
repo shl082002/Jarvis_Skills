@@ -1,21 +1,28 @@
-# S04 — TypeScript & code quality
+# S04 — TypeScript & typed code quality
 
-> Status: **stub** · Tier: **A**  
-> Registry: `academy/registry.yaml` → `S04`
+> Status: **active** · Tier: **A**
 
 ## Mission
 
-*(Stub — expand using `templates/SUBJECT.template.md` when promoting to active.)*
+Own **portable TypeScript discipline**: honest types at boundaries, no silent
+`any` culture, exhaustive handling where the type system can help. Compiler
+flags and bundler choice are project conventions.
 
-## Owner / enforcer
+## In scope
 
-- Owner: Builder
-- Enforcer: Verifier
+- Boundary typing (`unknown` vs `any`)
+- Exhaustiveness for unions
+- Typed public module/API surfaces in app code
 
-## Promotion gate
+## Out of scope
 
-Tier **A** subjects activate after S01 + S03 candidates are reviewed. Tier **B** after ~25 Tier A standards approved.
+- `strict` flag matrix → `WORKROOM/context/CONVENTIONS.md`
+- React-specific patterns → **S09**
+- Runtime validation library choice (zod/io-ts/…) → conventions
 
-## Scout readiness
+## Employees
 
-Not ready. Complete `STANDARD-SLOTS.md` before `SOURCES.md`.
+| Role | Employee | Enforce |
+|------|----------|---------|
+| Owner | Builder | implementation |
+| Enforcer | Verifier | tsc + review |
