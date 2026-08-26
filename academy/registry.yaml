@@ -97,14 +97,14 @@ subjects:
     slug: postgresql-data-modeling
     title: PostgreSQL & data modeling
     tier: B
-    status: stub
+    status: active
     owner_employee: architect
     enforcer: verifier
   - id: S14
     slug: system-design
     title: System design & service boundaries
     tier: C
-    status: stub
+    status: active
     owner_employee: architect
     enforcer: architect
   - id: S15
@@ -351,3 +351,35 @@ standards:
     subject: S07
     status: approved
     path: subjects/S07-error-handling-observability/standards/OBS-004.md
+  - id: DATA-001
+    subject: S13
+    status: approved
+    path: subjects/S13-postgresql-data-modeling/standards/DATA-001.md
+  - id: DATA-002
+    subject: S13
+    status: approved
+    path: subjects/S13-postgresql-data-modeling/standards/DATA-002.md
+  - id: DATA-003
+    subject: S13
+    status: approved
+    path: subjects/S13-postgresql-data-modeling/standards/DATA-003.md
+  - id: DATA-004
+    subject: S13
+    status: approved
+    path: subjects/S13-postgresql-data-modeling/standards/DATA-004.md
+  - id: SYS-001
+    subject: S14
+    status: approved
+    path: subjects/S14-system-design/standards/SYS-001.md
+  - id: SYS-002
+    subject: S14
+    status: approved
+    path: subjects/S14-system-design/standards/SYS-002.md
+  - id: SYS-003
+    subject: S14
+    status: approved
+    path: subjects/S14-system-design/standards/SYS-003.md
+  - id: SYS-004
+    subject: S14
+    status: approved
+    path: subjects/S14-system-design/standards/SYS-004.md

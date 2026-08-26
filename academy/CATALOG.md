@@ -90,11 +90,23 @@ Map of subjects → notes → standards.
 |------|-----------|
 | [four-states-honesty-hierarchy](subjects/S12-ui-ux-product-feel/notes/four-states-honesty-hierarchy.md) | UX-001…005 |
 
+### S13 — PostgreSQL & data modeling · `subjects/S13-postgresql-data-modeling/`
+
+| Note | Standards |
+|------|-----------|
+| [relational-data-discipline](subjects/S13-postgresql-data-modeling/notes/relational-data-discipline.md) | DATA-001…004 |
+
+### S14 — System design & service boundaries · `subjects/S14-system-design/`
+
+| Note | Standards |
+|------|-----------|
+| [boundaries-and-coupling](subjects/S14-system-design/notes/boundaries-and-coupling.md) | SYS-001…004 |
+
 ---
 
 ## Stub subjects
 
-S13 · S14 · S15 · S16 · S17 · S18  
+S15 · S16 · S17 · S18  
 
 Each has empty `notes/README.md` + `standards/README.md`. Activate → write notes → add law cards under **that** subject’s `standards/`.
 
@@ -116,5 +128,7 @@ Each has empty `notes/README.md` + `standards/README.md`. Activate → write not
 | CSS-RESP- | S10-css-responsive-layout |
 | A11Y- | S11-accessibility |
 | UX- | S12-ui-ux-product-feel |
+| DATA- | S13-postgresql-data-modeling |
+| SYS- | S14-system-design |
 
 There is **no** top-level `academy/standards/` dump — only subject-owned folders.

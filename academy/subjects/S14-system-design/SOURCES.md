@@ -1,5 +1,6 @@
-> Bibliography / allowlist only. Teaching content will live in `notes/`.
+> Bibliography only. Teaching lives in `notes/`.
 
-# S14 — Research sources (Phase 2)
-
-> Reserved. Populate when subject status is `active`.
+| Source | Why |
+|--------|-----|
+| Fundamentals of Software Architecture (Richards/Ford) — boundaries | Teaching receipt |
+| House process — services communicate via events | Kit alignment |

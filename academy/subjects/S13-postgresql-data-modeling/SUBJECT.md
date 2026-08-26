@@ -1,21 +1,29 @@
 # S13 — PostgreSQL & data modeling
 
-> Status: **stub** · Tier: **B**  
-> Registry: `academy/registry.yaml` → `S13`
+> Status: **active** · Tier: **B**
 
 ## Mission
 
-*(Stub — expand using `templates/SUBJECT.template.md` when promoting to active.)*
+Own **portable relational data discipline**: versioned schema change, constraints
+in the database, transactional multi-row invariants, and indexes that match
+declared access patterns. Engine choice nuances are convention.
 
-## Owner / enforcer
+## In scope
 
-- Owner: Architect
-- Enforcer: Verifier
+- Versioned migrations
+- DB constraints for real invariants
+- Transactions for multi-statement invariants
+- Indexes tied to known queries
 
-## Promotion gate
+## Out of scope
 
-Tier **A** subjects activate after S01 + S03 candidates are reviewed. Tier **B** after ~25 Tier A standards approved.
+- Vendor lock-in preferences → STACK / conventions
+- Ledger domain semantics → project `context/standards/`
+- Full query planner tuning → **S15**
 
-## Scout readiness
+## Employees
 
-Not ready. Complete `STANDARD-SLOTS.md` before `SOURCES.md`.
+| Role | Employee | Enforce |
+|------|----------|---------|
+| Owner | Architect | schema design |
+| Enforcer | Verifier | review migrations + invariants |
