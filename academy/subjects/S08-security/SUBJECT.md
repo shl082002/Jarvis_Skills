@@ -1,21 +1,28 @@
 # S08 — Security (application & secrets)
 
-> Status: **stub** · Tier: **A**  
-> Registry: `academy/registry.yaml` → `S08`
+> Status: **active** · Tier: **A**
 
 ## Mission
 
-*(Stub — expand using `templates/SUBJECT.template.md` when promoting to active.)*
+Own **portable application security hygiene**: secrets handling, injection-safe
+data access, least privilege, and trust-boundary validation. Cloud IAM depth is
+**S17**; this subject is code-and-config everyday law.
 
-## Owner / enforcer
+## In scope
 
-- Owner: Architect
-- Enforcer: Verifier
+- Secrets not in source/logs
+- Parameterized queries / safe command construction
+- Least privilege for tokens and roles in app config
+- Validate/encode at trust boundaries
 
-## Promotion gate
+## Out of scope
 
-Tier **A** subjects activate after S01 + S03 candidates are reviewed. Tier **B** after ~25 Tier A standards approved.
+- Full threat models / pen tests → project process
+- AWS account structure → **S17**
 
-## Scout readiness
+## Employees
 
-Not ready. Complete `STANDARD-SLOTS.md` before `SOURCES.md`.
+| Role | Employee | Enforce |
+|------|----------|---------|
+| Owner | Architect | design |
+| Enforcer | Verifier | review + scanners when present |

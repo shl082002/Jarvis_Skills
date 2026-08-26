@@ -33,11 +33,29 @@ Map of subjects → notes → standards.
 |------|-----------|
 | [notes/slices-push-worktrees](subjects/S03-git-change-discipline/notes/slices-push-worktrees.md) | [GIT-001](subjects/S03-git-change-discipline/standards/GIT-001.md)…005 |
 
+### S04 — TypeScript · `subjects/S04-typescript-code-quality/`
+
+| Note | Standards |
+|------|-----------|
+| [typescript-boundaries](subjects/S04-typescript-code-quality/notes/typescript-boundaries.md) | TS-001…003 |
+
 ### S05 — API design & contracts · `subjects/S05-api-design-contracts/`
 
 | Note | Standards |
 |------|-----------|
 | [notes/contracts-gateway-realtime](subjects/S05-api-design-contracts/notes/contracts-gateway-realtime.md) | API-001…005, [WS-001](subjects/S05-api-design-contracts/standards/WS-001.md) |
+
+### S06 — Testing & verification · `subjects/S06-testing-verification/`
+
+| Note | Standards |
+|------|-----------|
+| [testing-discipline](subjects/S06-testing-verification/notes/testing-discipline.md) | TEST-001…004 |
+
+### S08 — Security · `subjects/S08-security/`
+
+| Note | Standards |
+|------|-----------|
+| [secrets-and-trust-boundaries](subjects/S08-security/notes/secrets-and-trust-boundaries.md) | SEC-001…004 |
 
 ### S09 — React & frontend architecture · `subjects/S09-react-frontend-architecture/`
 
@@ -70,7 +88,7 @@ Map of subjects → notes → standards.
 
 ## Stub subjects
 
-S04 · S06 · S07 · S08 · S13 · S14 · S15 · S16 · S17 · S18  
+S07 · S13 · S14 · S15 · S16 · S17 · S18  
 
 Each has empty `notes/README.md` + `standards/README.md`. Activate → write notes → add law cards under **that** subject’s `standards/`.
 
@@ -83,7 +101,10 @@ Each has empty `notes/README.md` + `standards/README.md`. Activate → write not
 | CQ- | S01-code-quality |
 | DET- / EVT- | S02-deterministic-systems |
 | GIT- | S03-git-change-discipline |
+| TS- | S04-typescript-code-quality |
 | API- / WS- | S05-api-design-contracts |
+| TEST- | S06-testing-verification |
+| SEC- | S08-security |
 | FE-ARCH- | S09-react-frontend-architecture |
 | CSS-RESP- | S10-css-responsive-layout |
 | A11Y- | S11-accessibility |

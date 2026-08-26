@@ -1,21 +1,28 @@
 # S06 — Testing & verification
 
-> Status: **stub** · Tier: **A**  
-> Registry: `academy/registry.yaml` → `S06`
+> Status: **active** · Tier: **A**
 
 ## Mission
 
-*(Stub — expand using `templates/SUBJECT.template.md` when promoting to active.)*
+Own **portable test discipline**: tests prove behavior, stay deterministic, and
+cover critical paths. Framework choice (Jest/Vitest/pytest) is convention.
+Live verification remains `verify-live` / EDITH — this subject is automated proof.
 
-## Owner / enforcer
+## In scope
 
-- Owner: Verifier
-- Enforcer: Verifier
+- Behavior-focused tests
+- Determinism / flake control
+- Critical-path coverage expectations
+- Clear failure messages
 
-## Promotion gate
+## Out of scope
 
-Tier **A** subjects activate after S01 + S03 candidates are reviewed. Tier **B** after ~25 Tier A standards approved.
+- Evidence ladder / LIVE-VERIFIED → `skills/verify-live/`
+- Coverage % quotas as vanity → conventions if any
 
-## Scout readiness
+## Employees
 
-Not ready. Complete `STANDARD-SLOTS.md` before `SOURCES.md`.
+| Role | Employee | Enforce |
+|------|----------|---------|
+| Owner | Verifier | gates |
+| Builder | Builder | writes tests with code |

@@ -1,7 +1,7 @@
 # Jarvis Engineering Academy — registry v0.2
 # Portable company-engineering law. Zero project domain knowledge.
 # Project Product Truth lives in WORKROOM/context/ (see skills/project-context/).
-version: 0.4.2
+version: 0.5.0
 updated: "2026-08-26"
 
 review_board:
@@ -34,7 +34,7 @@ subjects:
     slug: typescript-code-quality
     title: TypeScript & typed code quality
     tier: A
-    status: stub
+    status: active
     owner_employee: builder
     enforcer: verifier
   - id: S05
@@ -48,7 +48,7 @@ subjects:
     slug: testing-verification
     title: Testing & verification
     tier: A
-    status: stub
+    status: active
     owner_employee: verifier
     enforcer: verifier
   - id: S07
@@ -62,7 +62,7 @@ subjects:
     slug: security
     title: Security (application & secrets)
     tier: A
-    status: stub
+    status: active
     owner_employee: architect
     enforcer: verifier
   - id: S09
@@ -290,3 +290,48 @@ standards:
     subject: S12
     status: approved
     path: subjects/S12-ui-ux-product-feel/standards/UX-005.md
+
+  - id: TS-001
+    subject: S04
+    status: approved
+    path: subjects/S04-typescript-code-quality/standards/TS-001.md
+  - id: TS-002
+    subject: S04
+    status: approved
+    path: subjects/S04-typescript-code-quality/standards/TS-002.md
+  - id: TS-003
+    subject: S04
+    status: approved
+    path: subjects/S04-typescript-code-quality/standards/TS-003.md
+  - id: TEST-001
+    subject: S06
+    status: approved
+    path: subjects/S06-testing-verification/standards/TEST-001.md
+  - id: TEST-002
+    subject: S06
+    status: approved
+    path: subjects/S06-testing-verification/standards/TEST-002.md
+  - id: TEST-003
+    subject: S06
+    status: approved
+    path: subjects/S06-testing-verification/standards/TEST-003.md
+  - id: TEST-004
+    subject: S06
+    status: approved
+    path: subjects/S06-testing-verification/standards/TEST-004.md
+  - id: SEC-001
+    subject: S08
+    status: approved
+    path: subjects/S08-security/standards/SEC-001.md
+  - id: SEC-002
+    subject: S08
+    status: approved
+    path: subjects/S08-security/standards/SEC-002.md
+  - id: SEC-003
+    subject: S08
+    status: approved
+    path: subjects/S08-security/standards/SEC-003.md
+  - id: SEC-004
+    subject: S08
+    status: approved
+    path: subjects/S08-security/standards/SEC-004.md

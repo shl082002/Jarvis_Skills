@@ -41,14 +41,14 @@ academy/
 | Academy note | `subjects/…/notes/` | How do we teach it? |
 | Project context | `WORKROOM/context/` | What is *this* product? |
 
-## Status (v0.4.2)
+## Status (v0.5.0)
 
 | | |
 |--|--|
-| Active subjects | S01, S02, S03, S05, S09–S12 |
-| Topic notes | 11 |
-| Law cards | **38 approved** (board 2026-08-26) |
-| Status | Enforceable company law for active faculty |
+| Active subjects | S01–S06, S08–S12 (Tier A core + frontend) |
+| Stub subjects | S07, S13–S18 |
+| Topic notes | 14 |
+| Law cards | **49 approved** |
 
 ## Invoke
 
