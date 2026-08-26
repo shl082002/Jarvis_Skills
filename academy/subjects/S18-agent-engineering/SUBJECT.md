@@ -1,21 +1,30 @@
 # S18 — Agent engineering & kit process
 
-> Status: **stub** · Tier: **C**  
-> Registry: `academy/registry.yaml` → `S18`
+> Status: **active** · Tier: **C**
 
 ## Mission
 
-*(Stub — expand using `templates/SUBJECT.template.md` when promoting to active.)*
+Own **portable multi-agent engineering law**: depth-one delegation, commander
+owns outcomes, reports live in the workroom (chat stays principal), and the
+git/push ceiling for agents. This is kit-process company law — not a product
+feature.
 
-## Owner / enforcer
+## In scope
 
-- Owner: Agentic Engineer
-- Enforcer: Architect
+- Delegation depth and fan-out rules
+- Outcome ownership / spot-check duty
+- Playground reports protocol
+- Agent push / mainline ceiling (aligns with **S03**)
 
-## Promotion gate
+## Out of scope
 
-Tier **A** subjects activate after S01 + S03 candidates are reviewed. Tier **B** after ~25 Tier A standards approved.
+- Product domain employees for one install → project context
+- Marketplace skill packs → separate initiative
+- Gauntlet fronts ceremony → `skills/gauntlet/` (declared only)
 
-## Scout readiness
+## Employees
 
-Not ready. Complete `STANDARD-SLOTS.md` before `SOURCES.md`.
+| Role | Employee | Enforce |
+|------|----------|---------|
+| Owner | Agentic Engineer | kit design |
+| Enforcer | Architect | rejects process violations |

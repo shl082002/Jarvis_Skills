@@ -120,13 +120,11 @@ Map of subjects → notes → standards.
 |------|-----------|
 | [cloud-deploy-hygiene](subjects/S17-aws-deployment/notes/cloud-deploy-hygiene.md) | AWS-001…003 |
 
----
+### S18 — Agent engineering & kit process · `subjects/S18-agent-engineering/`
 
-## Stub subjects
-
-S18  
-
-Activate → write notes → add law cards under **that** subject’s `standards/`.
+| Note | Standards |
+|------|-----------|
+| [agent-kit-discipline](subjects/S18-agent-engineering/notes/agent-kit-discipline.md) | AGENT-001…004 |
 
 ---
 
@@ -151,5 +149,9 @@ Activate → write notes → add law cards under **that** subject’s `standards
 | PERF- | S15-performance |
 | DOCK- | S16-docker-local-dev |
 | AWS- | S17-aws-deployment |
+| AGENT- | S18-agent-engineering |
+
+There is **no** top-level `academy/standards/` dump — only subject-owned folders.
+No stub subjects remain in v1 faculty set (S01–S18).
 
 There is **no** top-level `academy/standards/` dump — only subject-owned folders.

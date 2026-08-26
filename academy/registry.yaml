@@ -132,7 +132,7 @@ subjects:
     slug: agent-engineering
     title: Agent engineering & kit process
     tier: C
-    status: stub
+    status: active
     owner_employee: agentic-engineer
     enforcer: architect
 
@@ -419,3 +419,19 @@ standards:
     subject: S17
     status: approved
     path: subjects/S17-aws-deployment/standards/AWS-003.md
+  - id: AGENT-001
+    subject: S18
+    status: approved
+    path: subjects/S18-agent-engineering/standards/AGENT-001.md
+  - id: AGENT-002
+    subject: S18
+    status: approved
+    path: subjects/S18-agent-engineering/standards/AGENT-002.md
+  - id: AGENT-003
+    subject: S18
+    status: approved
+    path: subjects/S18-agent-engineering/standards/AGENT-003.md
+  - id: AGENT-004
+    subject: S18
+    status: approved
+    path: subjects/S18-agent-engineering/standards/AGENT-004.md
