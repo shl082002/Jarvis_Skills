@@ -1,21 +1,27 @@
 # S16 — Docker & local/dev infra
 
-> Status: **stub** · Tier: **C**  
-> Registry: `academy/registry.yaml` → `S16`
+> Status: **active** · Tier: **C**
 
 ## Mission
 
-*(Stub — expand using `templates/SUBJECT.template.md` when promoting to active.)*
+Own **portable local/dev runtime discipline**: reproducible stacks from declared
+compose/scripts, no secrets baked into images, and one primary role per
+container where containers are used.
 
-## Owner / enforcer
+## In scope
 
-- Owner: HAPPY
-- Enforcer: HAPPY
+- Declared local bring-up (compose / svc scripts)
+- Secrets via env/secret mounts — not image layers
+- Single-responsibility containers when Docker is used
 
-## Promotion gate
+## Out of scope
 
-Tier **A** subjects activate after S01 + S03 candidates are reviewed. Tier **B** after ~25 Tier A standards approved.
+- Production cloud topology → **S17**
+- Product business logic → Academy domain subjects / context
 
-## Scout readiness
+## Employees
 
-Not ready. Complete `STANDARD-SLOTS.md` before `SOURCES.md`.
+| Role | Employee | Enforce |
+|------|----------|---------|
+| Owner | Happy (ops) | services registry |
+| Enforcer | Happy | boot/smoke |

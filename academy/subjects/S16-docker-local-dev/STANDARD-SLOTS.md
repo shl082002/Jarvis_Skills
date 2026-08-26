@@ -1,7 +1,9 @@
 # S16 — Standard slots
 
-| Slot ID | Title | Status |
-|---------|-------|--------|
-| | | empty |
+| Slot ID | Title | Status | Notes |
+|---------|-------|--------|-------|
+| DOCK-001 | Local stack is declared and reproducible | **approved** | [local-stack-hygiene](./notes/local-stack-hygiene.md) |
+| DOCK-002 | Secrets not baked into images | **approved** | ↑ |
+| DOCK-003 | One primary role per container | **approved** | ↑ |
 
-Target: 2–4 standards when subject goes active.
+Law cards: `./standards/DOCK-*.md`

@@ -1,21 +1,28 @@
-# S17 — AWS & deployment
+# S17 — Cloud deployment (AWS-shaped)
 
-> Status: **stub** · Tier: **C**  
-> Registry: `academy/registry.yaml` → `S17`
+> Status: **active** · Tier: **C**
 
 ## Mission
 
-*(Stub — expand using `templates/SUBJECT.template.md` when promoting to active.)*
+Own **portable cloud-ops hygiene** for AWS-shaped (or equivalent) deploys:
+declared infrastructure/config, no long-lived cloud credentials in repos, and
+least-privilege IAM. Exact account topology is project STACK.
 
-## Owner / enforcer
+## In scope
 
-- Owner: HAPPY
-- Enforcer: HAPPY
+- Infra/config as declared code or templates
+- No cloud credentials committed
+- Least privilege for roles/policies used by the app
 
-## Promotion gate
+## Out of scope
 
-Tier **A** subjects activate after S01 + S03 candidates are reviewed. Tier **B** after ~25 Tier A standards approved.
+- Choosing AWS vs GCP vs other → STACK / principal
+- Full Well-Architected review → project engagement
+- Local Docker only → **S16**
 
-## Scout readiness
+## Employees
 
-Not ready. Complete `STANDARD-SLOTS.md` before `SOURCES.md`.
+| Role | Employee | Enforce |
+|------|----------|---------|
+| Owner | Happy | deploy paths |
+| Enforcer | Happy | credential / IAM review |

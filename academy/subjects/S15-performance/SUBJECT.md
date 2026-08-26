@@ -1,21 +1,28 @@
 # S15 — Performance
 
-> Status: **stub** · Tier: **C**  
-> Registry: `academy/registry.yaml` → `S15`
+> Status: **active** · Tier: **C**
 
 ## Mission
 
-*(Stub — expand using `templates/SUBJECT.template.md` when promoting to active.)*
+Own **portable performance discipline**: measure before optimizing, bound
+unbounded work (pagination / limits), and put timeouts on external calls.
+Vendor profilers are tools, not law.
 
-## Owner / enforcer
+## In scope
 
-- Owner: Builder
-- Enforcer: Verifier
+- Evidence before micro-optimization
+- Pagination / limits for list and query surfaces
+- Timeouts and cancellation on outbound I/O
 
-## Promotion gate
+## Out of scope
 
-Tier **A** subjects activate after S01 + S03 candidates are reviewed. Tier **B** after ~25 Tier A standards approved.
+- Premature caching architectures without evidence
+- CDN product choice → STACK
+- UX perceived performance polish → **S12** (with honesty)
 
-## Scout readiness
+## Employees
 
-Not ready. Complete `STANDARD-SLOTS.md` before `SOURCES.md`.
+| Role | Employee | Enforce |
+|------|----------|---------|
+| Owner | Builder | implements |
+| Enforcer | Verifier | review + load smoke when asked |

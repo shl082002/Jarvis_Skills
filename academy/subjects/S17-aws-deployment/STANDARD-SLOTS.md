@@ -1,7 +1,9 @@
 # S17 — Standard slots
 
-| Slot ID | Title | Status |
-|---------|-------|--------|
-| | | empty |
+| Slot ID | Title | Status | Notes |
+|---------|-------|--------|-------|
+| AWS-001 | Infrastructure is declared | **approved** | [cloud-deploy-hygiene](./notes/cloud-deploy-hygiene.md) |
+| AWS-002 | No long-lived cloud credentials in repos | **approved** | ↑ |
+| AWS-003 | Least privilege IAM for app roles | **approved** | ↑ |
 
-Target: 2–4 standards when subject goes active.
+Law cards: `./standards/AWS-*.md`

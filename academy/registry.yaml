@@ -111,21 +111,21 @@ subjects:
     slug: performance
     title: Performance
     tier: C
-    status: stub
+    status: active
     owner_employee: builder
     enforcer: verifier
   - id: S16
     slug: docker-local-dev
     title: Docker & local/dev infra
     tier: C
-    status: stub
+    status: active
     owner_employee: happy
     enforcer: happy
   - id: S17
     slug: aws-deployment
     title: Cloud deployment (AWS-shaped)
     tier: C
-    status: stub
+    status: active
     owner_employee: happy
     enforcer: happy
   - id: S18
@@ -383,3 +383,39 @@ standards:
     subject: S14
     status: approved
     path: subjects/S14-system-design/standards/SYS-004.md
+  - id: PERF-001
+    subject: S15
+    status: approved
+    path: subjects/S15-performance/standards/PERF-001.md
+  - id: PERF-002
+    subject: S15
+    status: approved
+    path: subjects/S15-performance/standards/PERF-002.md
+  - id: PERF-003
+    subject: S15
+    status: approved
+    path: subjects/S15-performance/standards/PERF-003.md
+  - id: DOCK-001
+    subject: S16
+    status: approved
+    path: subjects/S16-docker-local-dev/standards/DOCK-001.md
+  - id: DOCK-002
+    subject: S16
+    status: approved
+    path: subjects/S16-docker-local-dev/standards/DOCK-002.md
+  - id: DOCK-003
+    subject: S16
+    status: approved
+    path: subjects/S16-docker-local-dev/standards/DOCK-003.md
+  - id: AWS-001
+    subject: S17
+    status: approved
+    path: subjects/S17-aws-deployment/standards/AWS-001.md
+  - id: AWS-002
+    subject: S17
+    status: approved
+    path: subjects/S17-aws-deployment/standards/AWS-002.md
+  - id: AWS-003
+    subject: S17
+    status: approved
+    path: subjects/S17-aws-deployment/standards/AWS-003.md

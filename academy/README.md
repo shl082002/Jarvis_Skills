@@ -45,10 +45,10 @@ academy/
 
 | | |
 |--|--|
-| Active subjects | S01–S14 |
-| Stub subjects | S15–S18 |
-| Topic notes | 17 |
-| Law cards | **61 approved** |
+| Active subjects | S01–S17 |
+| Stub subjects | S18 |
+| Topic notes | 20 |
+| Law cards | **70 approved** |
 
 ## Invoke
 
