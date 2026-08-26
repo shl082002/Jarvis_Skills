@@ -1,7 +1,7 @@
-# Jarvis Engineering Academy — registry v0.2
+# Jarvis Engineering Academy — registry v1.0
 # Portable company-engineering law. Zero project domain knowledge.
 # Project Product Truth lives in WORKROOM/context/ (see skills/project-context/).
-version: 0.6.0
+version: 1.0.0
 updated: "2026-08-26"
 
 review_board:
