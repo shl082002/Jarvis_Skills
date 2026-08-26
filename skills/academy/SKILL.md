@@ -33,7 +33,7 @@ description: Engineering Academy — subject-owned lean standards, notes for tea
 4. **New law** → `subjects/<slug>/standards/<ID>.md` + note + registry + catalog.
 5. **Domain law** → `project-context`.
 
-## Related
+## Enforcement
 
-- `skills/project-context/`
-- `skills/judgment-library/`
+Approved IDs are company law. Review walks `skills/review/references/academy-gate.md`.
+Builders (FRIDAY) and verifiers (EDITH / verify-live) cite IDs when Academy is installed.
