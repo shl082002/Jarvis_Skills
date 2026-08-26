@@ -1,21 +1,29 @@
 # S07 — Error handling & observability
 
-> Status: **stub** · Tier: **A**  
-> Registry: `academy/registry.yaml` → `S07`
+> Status: **active** · Tier: **A**
 
 ## Mission
 
-*(Stub — expand using `templates/SUBJECT.template.md` when promoting to active.)*
+Own **portable failure discipline**: typed/structured errors, no silent swallows,
+request-scoped logs, and detectable critical-path failures. Product-specific
+alerting stacks are convention; this subject is engineering hygiene.
 
-## Owner / enforcer
+## In scope
 
-- Owner: Builder
-- Enforcer: Verifier
+- Structured errors (code + message) at boundaries
+- Log or propagate — never swallow
+- Correlation / request context on logs
+- Critical failures must be detectable
 
-## Promotion gate
+## Out of scope
 
-Tier **A** subjects activate after S01 + S03 candidates are reviewed. Tier **B** after ~25 Tier A standards approved.
+- Vendor APM choice → convention / STACK
+- Full SRE runbooks → project ops
+- Security logging of secrets → **S08**
 
-## Scout readiness
+## Employees
 
-Not ready. Complete `STANDARD-SLOTS.md` before `SOURCES.md`.
+| Role | Employee | Enforce |
+|------|----------|---------|
+| Owner | Builder | implements |
+| Enforcer | Verifier | review + LIVE failure paths |
