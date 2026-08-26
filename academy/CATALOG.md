@@ -152,6 +152,4 @@ Map of subjects → notes → standards.
 | AGENT- | S18-agent-engineering |
 
 There is **no** top-level `academy/standards/` dump — only subject-owned folders.
-No stub subjects remain in v1 faculty set (S01–S18).
-
-There is **no** top-level `academy/standards/` dump — only subject-owned folders.
+No stub subjects remain in the v1 faculty set (S01–S18).

@@ -21,6 +21,9 @@ academy/
 ├── CATALOG.md
 ├── registry.yaml
 ├── templates/
+├── packs/              # employee how-to (scaffold)
+├── evals/              # prove packs/employees (scaffold)
+├── scout/              # research → candidate → board
 └── subjects/
     └── S10-css-responsive-layout/
         ├── SUBJECT.md
@@ -39,16 +42,18 @@ academy/
 | Judgment | `assets/learning/` | Why does this force exist? |
 | Academy standard | `subjects/…/standards/` | What must be true? |
 | Academy note | `subjects/…/notes/` | How do we teach it? |
+| Packs / evals | `packs/`, `evals/` | How do employees practice / prove it? |
 | Project context | `WORKROOM/context/` | What is *this* product? |
 
-## Status (v0.6.0)
+## Status (v1.0.0) — faculty complete
 
 | | |
 |--|--|
-| Active subjects | S01–S18 (full faculty) |
-| Stub subjects | none |
+| Active subjects | **S01–S18** (no stubs) |
 | Topic notes | 21 |
 | Law cards | **74 approved** |
+| Packs / evals | Scaffold (templates ready) |
+| Scout | Procedure ready — never auto-approves |
 
 ## Invoke
 

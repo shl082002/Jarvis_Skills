@@ -14,10 +14,14 @@ description: Engineering Academy — subject-owned lean standards, notes for tea
 | `subjects/…/standards/<ID>.md` | Enforce / cite law |
 | `subjects/…/notes/*.md` | Teach / learn |
 | `subjects/…/SOURCES.md` | Bibliography |
+| `packs/` | Employee how-to bound to IDs |
+| `evals/` | Prove a pack / employee claim |
+| `scout/` | Research → candidate (board approves) |
 | `WORKROOM/context/` | Product-specific truth |
 
 **Never** add law cards outside `subjects/<slug>/standards/`.  
 **Never** tell an agent “go read this external book” as the lesson.
+**Never** auto-approve scout output.
 
 ## Resolve root
 

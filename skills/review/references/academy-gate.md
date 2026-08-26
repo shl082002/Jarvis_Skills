@@ -7,7 +7,19 @@ Walk this **after** `ci-blind.md` when the install has an Academy
 
 1. Open `academy/registry.yaml` (installed kit first).
 2. Only **`status: approved`** IDs are company law.
-3. Map the diff to subjects (frontend → S09–S12, API → S05, git/process → S03, …).
+3. Map the diff to subjects (examples):
+   - frontend UI → S09–S12
+   - API / realtime → S05
+   - errors / logging → S07
+   - data / migrations → S13
+   - boundaries / services → S14
+   - perf → S15
+   - local Docker / svc → S16
+   - cloud / IAM → S17
+   - agent/kit process → S18
+   - git/process → S03
+   - security → S08
+   - tests → S06
 4. Open the relevant **law cards** under `subjects/…/standards/`. Notes teach;
    cards enforce.
 
