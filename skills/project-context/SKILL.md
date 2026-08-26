@@ -56,8 +56,13 @@ quietly fork the kit.
 ## Writing domain standards
 
 Use `academy/templates/STANDARD.template.md`. Store under `context/standards/`.
-IDs should use a **project prefix** (e.g. `PM-LEDGER-001`, `ACME-BILL-002`) so
+IDs must use a **project prefix** (e.g. `ACME-BILL-001`, `PM-LEDGER-001`) so
 they never collide with kit IDs (`GIT-001`, `API-002`).
+
+Install seeds `adapters/context-stubs/standards/ACME-EXAMPLE-001.md` as a
+shape sample — replace or delete it; it is not company law.
+
+Optional: keep `context/standards/INDEX.md` as a human list of domain IDs.
 
 ## Related
 
