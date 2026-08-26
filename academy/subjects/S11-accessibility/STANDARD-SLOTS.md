@@ -1,0 +1,18 @@
+# S11 — Standard slots
+
+| Slot ID | Title | Status | Notes |
+|---------|-------|--------|-------|
+| A11Y-001 | Prefer native interactive elements | candidate | [semantic-keyboard-focus](./notes/semantic-keyboard-focus.md) |
+| A11Y-002 | Primary flows keyboard operable | candidate | ↑ |
+| A11Y-003 | Focus visible & not obscured | candidate | ↑ |
+| A11Y-004 | Accessible names | candidate | [names-and-color](./notes/names-and-color.md) |
+| A11Y-005 | Color not only channel | candidate | ↑ |
+
+## Notes index
+
+| Note | Teaches |
+|------|---------|
+| [semantic-keyboard-focus.md](./notes/semantic-keyboard-focus.md) | A11Y-001…003 |
+| [names-and-color.md](./notes/names-and-color.md) | A11Y-004…005 |
+
+Law cards: `./standards/A11Y-*.md`

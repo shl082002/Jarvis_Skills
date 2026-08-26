@@ -63,6 +63,8 @@ Jarvis_Skills/
 │   ├── services/        the service registry — svc up/down/status, one file
 │   ├── gauntlet/        several sessions in parallel: fronts, stones, the Collect
 │   ├── judgment-library/ on-demand mental-model cards (teach one topic)
+│   ├── academy/           portable engineering school — subjects + standards
+│   ├── project-context/   capability layer — Product Truth after install
 │   ├── qa/              evidence-first walkthrough (EDITH)
 │   ├── investigate/     no fix without a theory (JOCASTA)
 │   ├── review/          bugs that pass CI
@@ -72,6 +74,9 @@ Jarvis_Skills/
 │   ├── voice/           local STT/TTS transport
 │   └── mission-control/ lights on/off including the board; Deploy is dispatch
 ├── assets/learning/     ← judgment cards (md only; invoked via teach)
+├── academy/             ← portable Engineering Academy (no project domain)
+├── adapters/
+│   └── context-stubs/   ← seeded to WORKROOM/context/ on install
 ├── sidecars/            ← cockpit (FastAPI + React) + voice notes (localhost)
 ├── commands/            ← thin slash-command wrappers over the skills
 └── adapters/            ← how to wire the kit into each harness

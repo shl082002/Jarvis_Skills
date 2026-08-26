@@ -24,7 +24,21 @@ echo "Installing Jarvis Skills ($HARNESS) into: $TARGET"
 # ---- The workroom (all harnesses) -------------------------------------------
 mkdir -p "$TARGET/.jarvis/memory" "$TARGET/.jarvis/chronicle" "$TARGET/.jarvis/reports" \
          "$TARGET/.jarvis/bin" "$TARGET/.jarvis/logs" "$TARGET/.jarvis/run" \
-         "$TARGET/.jarvis/live" "$TARGET/.jarvis/inbox" "$TARGET/.jarvis/evidence"
+         "$TARGET/.jarvis/live" "$TARGET/.jarvis/inbox" "$TARGET/.jarvis/evidence" \
+         "$TARGET/.jarvis/context/standards"
+
+# Project capability layer — stubs only; never overwrite filled context.
+if [[ -d "$KIT/adapters/context-stubs" ]]; then
+  for f in README.md PRODUCT.md STACK.md CONVENTIONS.md; do
+    if [[ -f "$KIT/adapters/context-stubs/$f" && ! -f "$TARGET/.jarvis/context/$f" ]]; then
+      cp "$KIT/adapters/context-stubs/$f" "$TARGET/.jarvis/context/$f"
+    fi
+  done
+  if [[ -f "$KIT/adapters/context-stubs/standards/README.md" && ! -f "$TARGET/.jarvis/context/standards/README.md" ]]; then
+    cp "$KIT/adapters/context-stubs/standards/README.md" "$TARGET/.jarvis/context/standards/README.md"
+  fi
+  echo "  + .jarvis/context/ seeded (project capability layer; fill PRODUCT/STACK/CONVENTIONS)"
+fi
 
 stub() { [[ -f "$1" ]] || printf '%s\n' "$2" > "$1"; }
 
@@ -69,6 +83,8 @@ stub "$TARGET/.jarvis/POLICY.md" "# PERMISSION POLICY — live. Edit freely; eve
 - Mainline pushes, force-pushes and sudo are refused even with a grant open.
 - Remote shells (ssh/scp/sftp/rsync) have no grant path — the principal runs those.
 # judgment_library: .jarvis/kit/assets/learning
+# academy: .jarvis/kit/academy
+# project_context: .jarvis/context
 # heimdall: localhost
 # voice: off
 # control_plane: sqlite
@@ -96,6 +112,10 @@ stage_portable_kit() {
     mkdir -p "$TARGET/.jarvis/kit/assets"
     cp -R "$KIT/assets/." "$TARGET/.jarvis/kit/assets/"
   fi
+  if [[ -d "$KIT/academy" ]]; then
+    rm -rf "$TARGET/.jarvis/kit/academy"
+    cp -R "$KIT/academy" "$TARGET/.jarvis/kit/"
+  fi
   if [[ -d "$KIT/sidecars" ]]; then
     rm -rf "$TARGET/.jarvis/kit/sidecars"
     cp -R "$KIT/sidecars" "$TARGET/.jarvis/kit/"
@@ -106,7 +126,7 @@ stage_portable_kit() {
     cp -R "$KIT/bin/." "$TARGET/.jarvis/kit/bin/"
     chmod +x "$TARGET/.jarvis/kit/bin/"* 2>/dev/null || true
   fi
-  echo "  + .jarvis/kit/{agents,commands,skills,assets,sidecars,bin} staged (portable)"
+  echo "  + .jarvis/kit/{agents,commands,skills,assets,academy,sidecars,bin} staged (portable)"
 }
 
 # ---- The charter (all harnesses) --------------------------------------------
