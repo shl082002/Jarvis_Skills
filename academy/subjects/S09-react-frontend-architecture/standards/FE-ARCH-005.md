@@ -5,7 +5,7 @@
 | Field | Value |
 |-------|-------|
 | **Subject** | S09 |
-| **Status** | `candidate` |
+| **Status** | `approved` |
 | **Severity** | `minor` |
 | **Enforcement** | Code review |
 | **Notes** | `notes/single-source-and-composition.md` |

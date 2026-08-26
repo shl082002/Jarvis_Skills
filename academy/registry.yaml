@@ -1,7 +1,7 @@
 # Jarvis Engineering Academy — registry v0.2
 # Portable company-engineering law. Zero project domain knowledge.
 # Project Product Truth lives in WORKROOM/context/ (see skills/project-context/).
-version: 0.4.1
+version: 0.4.2
 updated: "2026-08-26"
 
 review_board:
@@ -139,27 +139,27 @@ subjects:
 standards:
   - id: CQ-001
     subject: S01
-    status: candidate
+    status: approved
     path: subjects/S01-code-quality/standards/CQ-001.md
   - id: CQ-002
     subject: S01
-    status: candidate
+    status: approved
     path: subjects/S01-code-quality/standards/CQ-002.md
   - id: DET-001
     subject: S02
-    status: candidate
+    status: approved
     path: subjects/S02-deterministic-systems/standards/DET-001.md
   - id: DET-002
     subject: S02
-    status: candidate
+    status: approved
     path: subjects/S02-deterministic-systems/standards/DET-002.md
   - id: DET-003
     subject: S02
-    status: candidate
+    status: approved
     path: subjects/S02-deterministic-systems/standards/DET-003.md
   - id: DET-004
     subject: S02
-    status: candidate
+    status: approved
     path: subjects/S02-deterministic-systems/standards/DET-004.md
   - id: EVT-001
     subject: S02
@@ -191,102 +191,102 @@ standards:
     path: subjects/S03-git-change-discipline/standards/GIT-005.md
   - id: API-001
     subject: S05
-    status: candidate
+    status: approved
     path: subjects/S05-api-design-contracts/standards/API-001.md
   - id: API-002
     subject: S05
-    status: candidate
+    status: approved
     path: subjects/S05-api-design-contracts/standards/API-002.md
   - id: API-003
     subject: S05
-    status: candidate
+    status: approved
     path: subjects/S05-api-design-contracts/standards/API-003.md
   - id: API-004
     subject: S05
-    status: candidate
+    status: approved
     path: subjects/S05-api-design-contracts/standards/API-004.md
   - id: API-005
     subject: S05
-    status: candidate
+    status: approved
     path: subjects/S05-api-design-contracts/standards/API-005.md
 
   - id: FE-ARCH-001
     subject: S09
-    status: candidate
+    status: approved
     path: subjects/S09-react-frontend-architecture/standards/FE-ARCH-001.md
   - id: FE-ARCH-002
     subject: S09
-    status: candidate
+    status: approved
     path: subjects/S09-react-frontend-architecture/standards/FE-ARCH-002.md
   - id: FE-ARCH-003
     subject: S09
-    status: candidate
+    status: approved
     path: subjects/S09-react-frontend-architecture/standards/FE-ARCH-003.md
   - id: FE-ARCH-004
     subject: S09
-    status: candidate
+    status: approved
     path: subjects/S09-react-frontend-architecture/standards/FE-ARCH-004.md
   - id: FE-ARCH-005
     subject: S09
-    status: candidate
+    status: approved
     path: subjects/S09-react-frontend-architecture/standards/FE-ARCH-005.md
   - id: CSS-RESP-001
     subject: S10
-    status: candidate
+    status: approved
     path: subjects/S10-css-responsive-layout/standards/CSS-RESP-001.md
   - id: CSS-RESP-002
     subject: S10
-    status: candidate
+    status: approved
     path: subjects/S10-css-responsive-layout/standards/CSS-RESP-002.md
   - id: CSS-RESP-003
     subject: S10
-    status: candidate
+    status: approved
     path: subjects/S10-css-responsive-layout/standards/CSS-RESP-003.md
   - id: CSS-RESP-004
     subject: S10
-    status: candidate
+    status: approved
     path: subjects/S10-css-responsive-layout/standards/CSS-RESP-004.md
   - id: CSS-RESP-005
     subject: S10
-    status: candidate
+    status: approved
     path: subjects/S10-css-responsive-layout/standards/CSS-RESP-005.md
   - id: A11Y-001
     subject: S11
-    status: candidate
+    status: approved
     path: subjects/S11-accessibility/standards/A11Y-001.md
   - id: A11Y-002
     subject: S11
-    status: candidate
+    status: approved
     path: subjects/S11-accessibility/standards/A11Y-002.md
   - id: A11Y-003
     subject: S11
-    status: candidate
+    status: approved
     path: subjects/S11-accessibility/standards/A11Y-003.md
   - id: A11Y-004
     subject: S11
-    status: candidate
+    status: approved
     path: subjects/S11-accessibility/standards/A11Y-004.md
   - id: A11Y-005
     subject: S11
-    status: candidate
+    status: approved
     path: subjects/S11-accessibility/standards/A11Y-005.md
   - id: UX-001
     subject: S12
-    status: candidate
+    status: approved
     path: subjects/S12-ui-ux-product-feel/standards/UX-001.md
   - id: UX-002
     subject: S12
-    status: candidate
+    status: approved
     path: subjects/S12-ui-ux-product-feel/standards/UX-002.md
   - id: UX-003
     subject: S12
-    status: candidate
+    status: approved
     path: subjects/S12-ui-ux-product-feel/standards/UX-003.md
   - id: UX-004
     subject: S12
-    status: candidate
+    status: approved
     path: subjects/S12-ui-ux-product-feel/standards/UX-004.md
   - id: UX-005
     subject: S12
-    status: candidate
+    status: approved
     path: subjects/S12-ui-ux-product-feel/standards/UX-005.md

@@ -2,11 +2,11 @@
 
 | Slot ID | Title | Status | Notes |
 |---------|-------|--------|-------|
-| CSS-RESP-001 | Fluid/relative sizing; px with reason | candidate | [fluid-sizing…](./notes/fluid-sizing-tokens-viewports.md) |
-| CSS-RESP-002 | Adapt across target viewports | candidate | ↑ |
-| CSS-RESP-003 | Token scale for spacing/type | candidate | ↑ |
-| CSS-RESP-004 | Media vs container queries | candidate | [media-vs-container…](./notes/media-vs-container-queries.md) |
-| CSS-RESP-005 | clamp + rem; respect zoom | candidate | [fluid-sizing…](./notes/fluid-sizing-tokens-viewports.md) |
+| CSS-RESP-001 | Fluid/relative sizing; px with reason | **approved** | [fluid-sizing…](./notes/fluid-sizing-tokens-viewports.md) |
+| CSS-RESP-002 | Adapt across target viewports | **approved** | ↑ |
+| CSS-RESP-003 | Token scale for spacing/type | **approved** | ↑ |
+| CSS-RESP-004 | Media vs container queries | **approved** | [media-vs-container…](./notes/media-vs-container-queries.md) |
+| CSS-RESP-005 | clamp + rem; respect zoom | **approved** | [fluid-sizing…](./notes/fluid-sizing-tokens-viewports.md) |
 
 ## Notes index
 

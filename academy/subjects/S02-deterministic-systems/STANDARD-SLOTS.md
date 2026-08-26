@@ -2,10 +2,10 @@
 
 | Slot ID | Title | Status | Notes |
 |---------|-------|--------|-------|
-| DET-001 | Same inputs → same outcomes on replay | candidate | [determinism…](./notes/determinism-atomicity-events.md) |
-| DET-002 | Multi-step writes apply atomically | candidate | ↑ |
-| DET-003 | Related events carry correlation | candidate | ↑ |
-| DET-004 | No hidden non-determinism on critical paths | candidate | ↑ |
+| DET-001 | Same inputs → same outcomes on replay | **approved** | [determinism…](./notes/determinism-atomicity-events.md) |
+| DET-002 | Multi-step writes apply atomically | **approved** | ↑ |
+| DET-003 | Related events carry correlation | **approved** | ↑ |
+| DET-004 | No hidden non-determinism on critical paths | **approved** | ↑ |
 | EVT-001 | Material changes emit auditable events | **approved** | ↑ |
 
 ## Notes index
