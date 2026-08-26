@@ -45,10 +45,10 @@ academy/
 
 | | |
 |--|--|
-| Active subjects | S01–S12 (Tier A complete + frontend) |
-| Stub subjects | S13–S18 |
-| Topic notes | 15 |
-| Law cards | **53 approved** |
+| Active subjects | S01–S14 |
+| Stub subjects | S15–S18 |
+| Topic notes | 17 |
+| Law cards | **61 approved** |
 
 ## Invoke
 

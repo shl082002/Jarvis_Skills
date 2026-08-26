@@ -1,5 +1,6 @@
-> Bibliography / allowlist only. Teaching content will live in `notes/`.
+> Bibliography only. Teaching lives in `notes/`.
 
-# S13 — Research sources (Phase 2)
-
-> Reserved. Populate when subject status is `active`.
+| Source | Why |
+|--------|-----|
+| PostgreSQL docs — constraints / transactions | Engine truth |
+| Expand/contract migration patterns | Safe schema change |

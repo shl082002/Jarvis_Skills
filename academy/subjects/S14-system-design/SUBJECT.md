@@ -1,21 +1,29 @@
 # S14 — System design & service boundaries
 
-> Status: **stub** · Tier: **C**  
-> Registry: `academy/registry.yaml` → `S14`
+> Status: **active** · Tier: **C**
 
 ## Mission
 
-*(Stub — expand using `templates/SUBJECT.template.md` when promoting to active.)*
+Own **portable system shape**: clear module/service boundaries, explicit
+contracts, event-driven coupling over hidden calls, and horizontal-scale-minded
+defaults. Product topology lives in project context / ADRs.
 
-## Owner / enforcer
+## In scope
 
-- Owner: Architect
-- Enforcer: Architect
+- Boundary ownership (who owns which data/API)
+- Explicit contracts between services/modules
+- Prefer events over hidden direct coupling
+- Stateless/scale-friendly defaults where practical
 
-## Promotion gate
+## Out of scope
 
-Tier **A** subjects activate after S01 + S03 candidates are reviewed. Tier **B** after ~25 Tier A standards approved.
+- Specific cloud product choices → **S17** / STACK
+- Domain ledger rules → project context
+- UI composition → **S09**
 
-## Scout readiness
+## Employees
 
-Not ready. Complete `STANDARD-SLOTS.md` before `SOURCES.md`.
+| Role | Employee | Enforce |
+|------|----------|---------|
+| Owner | Architect | design / ADR |
+| Enforcer | Architect | rejects dangerous coupling |
