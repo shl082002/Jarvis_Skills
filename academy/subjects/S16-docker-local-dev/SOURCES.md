@@ -1,5 +1,6 @@
-> Bibliography / allowlist only. Teaching content will live in `notes/`.
+> Bibliography only. Teaching lives in `notes/`.
 
-# S16 — Research sources (Phase 2)
-
-> Reserved. Populate when subject status is `active`.
+| Source | Why |
+|--------|-----|
+| Docker docs — best practices (selected) | Image/secrets hygiene |
+| Kit services skill | Local stack law |

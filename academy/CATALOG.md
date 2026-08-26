@@ -102,13 +102,31 @@ Map of subjects → notes → standards.
 |------|-----------|
 | [boundaries-and-coupling](subjects/S14-system-design/notes/boundaries-and-coupling.md) | SYS-001…004 |
 
+### S15 — Performance · `subjects/S15-performance/`
+
+| Note | Standards |
+|------|-----------|
+| [measure-bounds-timeouts](subjects/S15-performance/notes/measure-bounds-timeouts.md) | PERF-001…003 |
+
+### S16 — Docker & local/dev infra · `subjects/S16-docker-local-dev/`
+
+| Note | Standards |
+|------|-----------|
+| [local-stack-hygiene](subjects/S16-docker-local-dev/notes/local-stack-hygiene.md) | DOCK-001…003 |
+
+### S17 — Cloud deployment (AWS-shaped) · `subjects/S17-aws-deployment/`
+
+| Note | Standards |
+|------|-----------|
+| [cloud-deploy-hygiene](subjects/S17-aws-deployment/notes/cloud-deploy-hygiene.md) | AWS-001…003 |
+
 ---
 
 ## Stub subjects
 
-S15 · S16 · S17 · S18  
+S18  
 
-Each has empty `notes/README.md` + `standards/README.md`. Activate → write notes → add law cards under **that** subject’s `standards/`.
+Activate → write notes → add law cards under **that** subject’s `standards/`.
 
 ---
 
@@ -130,5 +148,8 @@ Each has empty `notes/README.md` + `standards/README.md`. Activate → write not
 | UX- | S12-ui-ux-product-feel |
 | DATA- | S13-postgresql-data-modeling |
 | SYS- | S14-system-design |
+| PERF- | S15-performance |
+| DOCK- | S16-docker-local-dev |
+| AWS- | S17-aws-deployment |
 
 There is **no** top-level `academy/standards/` dump — only subject-owned folders.

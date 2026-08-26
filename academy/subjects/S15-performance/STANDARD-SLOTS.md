@@ -1,7 +1,9 @@
 # S15 — Standard slots
 
-| Slot ID | Title | Status |
-|---------|-------|--------|
-| | | empty |
+| Slot ID | Title | Status | Notes |
+|---------|-------|--------|-------|
+| PERF-001 | Measure before optimizing | **approved** | [measure-bounds-timeouts](./notes/measure-bounds-timeouts.md) |
+| PERF-002 | Bound unbounded lists and queries | **approved** | ↑ |
+| PERF-003 | Timeouts on external calls | **approved** | ↑ |
 
-Target: 2–4 standards when subject goes active.
+Law cards: `./standards/PERF-*.md`
