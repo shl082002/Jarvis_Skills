@@ -5,7 +5,7 @@
 | Field | Value |
 |-------|-------|
 | **Subject** | S10 |
-| **Status** | `candidate` |
+| **Status** | `approved` |
 | **Severity** | `major` |
 | **Enforcement** | Designer + Builder |
 | **Notes** | `notes/media-vs-container-queries.md` |

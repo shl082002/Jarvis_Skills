@@ -2,8 +2,8 @@
 
 | Slot ID | Title | Status | Notes |
 |---------|-------|--------|-------|
-| CQ-001 | Fail fast: validate inputs early | candidate | [fail-fast-and-errors](./notes/fail-fast-and-errors.md) |
-| CQ-002 | Never swallow errors silently | candidate | ↑ |
+| CQ-001 | Fail fast: validate inputs early | **approved** | [fail-fast-and-errors](./notes/fail-fast-and-errors.md) |
+| CQ-002 | Never swallow errors silently | **approved** | ↑ |
 
 ## Notes index
 

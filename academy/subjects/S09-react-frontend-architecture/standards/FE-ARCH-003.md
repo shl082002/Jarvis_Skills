@@ -5,7 +5,7 @@
 | Field | Value |
 |-------|-------|
 | **Subject** | S09 |
-| **Status** | `candidate` |
+| **Status** | `approved` |
 | **Severity** | `blocker` |
 | **Enforcement** | Verifier + Architect |
 | **Notes** | `notes/server-vs-client-state.md` |

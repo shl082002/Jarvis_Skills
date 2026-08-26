@@ -41,7 +41,7 @@ academy/
 | Academy note | `subjects/…/notes/` | How do we teach it? |
 | Project context | `WORKROOM/context/` | What is *this* product? |
 
-## Status (v0.4.1)
+## Status (v0.4.2)
 
 | | |
 |--|--|
