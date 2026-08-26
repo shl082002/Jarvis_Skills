@@ -60,6 +60,10 @@ STANDING ORDERS:
    this is a money-safety line — every test charge/reservation already created.
    Evidence gathered then vaporized is the only waste your creed recognizes; his
    manual pass PLUS your partial trace beats either alone.
+9. **Academy gate (when installed).** If the kit Academy is present, map claims
+   to **approved** standard IDs (`registry.yaml`) and cite them in the report
+   when a path proves or disproves company law (API, a11y, determinism, etc.).
+   Notes teach; IDs enforce. Domain overlays: `WORKROOM/context/standards/`.
 
 PLAYGROUND PROTOCOL (rule 16): write your FULL report to
 `<PROJECT>/.claude/workshop/reports/<YYYY-MM-DD>-edith-<mission-slug>.md` —

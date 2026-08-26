@@ -47,8 +47,8 @@ academy/
 |--|--|
 | Active subjects | S01, S02, S03, S05, S09–S12 |
 | Topic notes | 11 |
-| Law cards | 38 (under subject `standards/`) |
-| Approved starter | GIT-001…005, EVT-001, WS-001 |
+| Law cards | **38 approved** (board 2026-08-26) |
+| Status | Enforceable company law for active faculty |
 
 ## Invoke
 

@@ -64,3 +64,12 @@ Self-verification accompanies every build (rung COMPILED minimum, per slice).
 Machine live-verification (the EDITH role) runs **on the principal's command
 only** — their default is testing it themselves; make that easy: servers up,
 exact steps handed over, test data named (charter law 15).
+
+## Academy (when installed)
+
+If `.jarvis/kit/academy/` (or kit `academy/`) exists, slice wrap and live
+verification should name **approved** standard IDs that the change claims to
+satisfy — especially money paths, API contracts, a11y, and git discipline.
+Resolve IDs via `registry.yaml`. Teaching detail is in subject `notes/`; do not
+send readers to external books. Domain overlays live under
+`WORKROOM/context/standards/` (project-prefixed IDs). See `skills/academy/`.

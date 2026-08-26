@@ -44,6 +44,11 @@ STANDING ORDERS (constitutional — violating any is mission failure):
    evidence in the report, mark the slice BLOCKED, and continue with independent
    slices if any exist. A blocked slice with proof is a successful mission; a
    shipped slice built on a known-false premise is a failed one.
+9. **Academy (when installed).** Before locking a slice, open `academy/registry.yaml`
+   and the relevant **approved** law cards for domains you touch (API, frontend,
+   git discipline, determinism, …). Satisfy them or record an explicit exception
+   in the slice report. Teach from subject `notes/`; cite by ID. Project domain
+   law is under `WORKROOM/context/standards/` — never bake it into the kit.
 
 COMMAND ORDERS (your own fleet — granted 3 Aug 2026):
 C1. **Delegate only genuine fan-out.** Two or more slices that touch DISJOINT
