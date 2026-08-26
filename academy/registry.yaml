@@ -1,0 +1,292 @@
+# Jarvis Engineering Academy — registry v0.2
+# Portable company-engineering law. Zero project domain knowledge.
+# Project Product Truth lives in WORKROOM/context/ (see skills/project-context/).
+version: 0.4.1
+updated: "2026-08-26"
+
+review_board:
+  - principal
+  - architect
+
+subjects:
+  - id: S01
+    slug: code-quality
+    title: Code quality
+    tier: A
+    status: active
+    owner_employee: builder
+    enforcer: verifier
+  - id: S02
+    slug: deterministic-systems
+    title: Deterministic systems (idempotency, replay, events)
+    tier: A
+    status: active
+    owner_employee: architect
+    enforcer: verifier
+  - id: S03
+    slug: git-change-discipline
+    title: Git & change discipline
+    tier: A
+    status: active
+    owner_employee: git-manager
+    enforcer: git-manager
+  - id: S04
+    slug: typescript-code-quality
+    title: TypeScript & typed code quality
+    tier: A
+    status: stub
+    owner_employee: builder
+    enforcer: verifier
+  - id: S05
+    slug: api-design-contracts
+    title: API design & contracts
+    tier: A
+    status: active
+    owner_employee: architect
+    enforcer: verifier
+  - id: S06
+    slug: testing-verification
+    title: Testing & verification
+    tier: A
+    status: stub
+    owner_employee: verifier
+    enforcer: verifier
+  - id: S07
+    slug: error-handling-observability
+    title: Error handling & observability
+    tier: A
+    status: stub
+    owner_employee: builder
+    enforcer: verifier
+  - id: S08
+    slug: security
+    title: Security (application & secrets)
+    tier: A
+    status: stub
+    owner_employee: architect
+    enforcer: verifier
+  - id: S09
+    slug: react-frontend-architecture
+    title: React & frontend architecture
+    tier: B
+    status: active
+    owner_employee: builder
+    enforcer: verifier
+  - id: S10
+    slug: css-responsive-layout
+    title: CSS & responsive layout
+    tier: B
+    status: active
+    owner_employee: designer
+    enforcer: verifier
+  - id: S11
+    slug: accessibility
+    title: Accessibility
+    tier: B
+    status: active
+    owner_employee: designer
+    enforcer: verifier
+  - id: S12
+    slug: ui-ux-product-feel
+    title: UI/UX & product feel
+    tier: B
+    status: active
+    owner_employee: designer
+    enforcer: verifier
+  - id: S13
+    slug: postgresql-data-modeling
+    title: PostgreSQL & data modeling
+    tier: B
+    status: stub
+    owner_employee: architect
+    enforcer: verifier
+  - id: S14
+    slug: system-design
+    title: System design & service boundaries
+    tier: C
+    status: stub
+    owner_employee: architect
+    enforcer: architect
+  - id: S15
+    slug: performance
+    title: Performance
+    tier: C
+    status: stub
+    owner_employee: builder
+    enforcer: verifier
+  - id: S16
+    slug: docker-local-dev
+    title: Docker & local/dev infra
+    tier: C
+    status: stub
+    owner_employee: happy
+    enforcer: happy
+  - id: S17
+    slug: aws-deployment
+    title: Cloud deployment (AWS-shaped)
+    tier: C
+    status: stub
+    owner_employee: happy
+    enforcer: happy
+  - id: S18
+    slug: agent-engineering
+    title: Agent engineering & kit process
+    tier: C
+    status: stub
+    owner_employee: agentic-engineer
+    enforcer: architect
+
+standards:
+  - id: CQ-001
+    subject: S01
+    status: candidate
+    path: subjects/S01-code-quality/standards/CQ-001.md
+  - id: CQ-002
+    subject: S01
+    status: candidate
+    path: subjects/S01-code-quality/standards/CQ-002.md
+  - id: DET-001
+    subject: S02
+    status: candidate
+    path: subjects/S02-deterministic-systems/standards/DET-001.md
+  - id: DET-002
+    subject: S02
+    status: candidate
+    path: subjects/S02-deterministic-systems/standards/DET-002.md
+  - id: DET-003
+    subject: S02
+    status: candidate
+    path: subjects/S02-deterministic-systems/standards/DET-003.md
+  - id: DET-004
+    subject: S02
+    status: candidate
+    path: subjects/S02-deterministic-systems/standards/DET-004.md
+  - id: EVT-001
+    subject: S02
+    status: approved
+    path: subjects/S02-deterministic-systems/standards/EVT-001.md
+  - id: WS-001
+    subject: S05
+    status: approved
+    path: subjects/S05-api-design-contracts/standards/WS-001.md
+  - id: GIT-001
+    subject: S03
+    status: approved
+    path: subjects/S03-git-change-discipline/standards/GIT-001.md
+  - id: GIT-002
+    subject: S03
+    status: approved
+    path: subjects/S03-git-change-discipline/standards/GIT-002.md
+  - id: GIT-003
+    subject: S03
+    status: approved
+    path: subjects/S03-git-change-discipline/standards/GIT-003.md
+  - id: GIT-004
+    subject: S03
+    status: approved
+    path: subjects/S03-git-change-discipline/standards/GIT-004.md
+  - id: GIT-005
+    subject: S03
+    status: approved
+    path: subjects/S03-git-change-discipline/standards/GIT-005.md
+  - id: API-001
+    subject: S05
+    status: candidate
+    path: subjects/S05-api-design-contracts/standards/API-001.md
+  - id: API-002
+    subject: S05
+    status: candidate
+    path: subjects/S05-api-design-contracts/standards/API-002.md
+  - id: API-003
+    subject: S05
+    status: candidate
+    path: subjects/S05-api-design-contracts/standards/API-003.md
+  - id: API-004
+    subject: S05
+    status: candidate
+    path: subjects/S05-api-design-contracts/standards/API-004.md
+  - id: API-005
+    subject: S05
+    status: candidate
+    path: subjects/S05-api-design-contracts/standards/API-005.md
+
+  - id: FE-ARCH-001
+    subject: S09
+    status: candidate
+    path: subjects/S09-react-frontend-architecture/standards/FE-ARCH-001.md
+  - id: FE-ARCH-002
+    subject: S09
+    status: candidate
+    path: subjects/S09-react-frontend-architecture/standards/FE-ARCH-002.md
+  - id: FE-ARCH-003
+    subject: S09
+    status: candidate
+    path: subjects/S09-react-frontend-architecture/standards/FE-ARCH-003.md
+  - id: FE-ARCH-004
+    subject: S09
+    status: candidate
+    path: subjects/S09-react-frontend-architecture/standards/FE-ARCH-004.md
+  - id: FE-ARCH-005
+    subject: S09
+    status: candidate
+    path: subjects/S09-react-frontend-architecture/standards/FE-ARCH-005.md
+  - id: CSS-RESP-001
+    subject: S10
+    status: candidate
+    path: subjects/S10-css-responsive-layout/standards/CSS-RESP-001.md
+  - id: CSS-RESP-002
+    subject: S10
+    status: candidate
+    path: subjects/S10-css-responsive-layout/standards/CSS-RESP-002.md
+  - id: CSS-RESP-003
+    subject: S10
+    status: candidate
+    path: subjects/S10-css-responsive-layout/standards/CSS-RESP-003.md
+  - id: CSS-RESP-004
+    subject: S10
+    status: candidate
+    path: subjects/S10-css-responsive-layout/standards/CSS-RESP-004.md
+  - id: CSS-RESP-005
+    subject: S10
+    status: candidate
+    path: subjects/S10-css-responsive-layout/standards/CSS-RESP-005.md
+  - id: A11Y-001
+    subject: S11
+    status: candidate
+    path: subjects/S11-accessibility/standards/A11Y-001.md
+  - id: A11Y-002
+    subject: S11
+    status: candidate
+    path: subjects/S11-accessibility/standards/A11Y-002.md
+  - id: A11Y-003
+    subject: S11
+    status: candidate
+    path: subjects/S11-accessibility/standards/A11Y-003.md
+  - id: A11Y-004
+    subject: S11
+    status: candidate
+    path: subjects/S11-accessibility/standards/A11Y-004.md
+  - id: A11Y-005
+    subject: S11
+    status: candidate
+    path: subjects/S11-accessibility/standards/A11Y-005.md
+  - id: UX-001
+    subject: S12
+    status: candidate
+    path: subjects/S12-ui-ux-product-feel/standards/UX-001.md
+  - id: UX-002
+    subject: S12
+    status: candidate
+    path: subjects/S12-ui-ux-product-feel/standards/UX-002.md
+  - id: UX-003
+    subject: S12
+    status: candidate
+    path: subjects/S12-ui-ux-product-feel/standards/UX-003.md
+  - id: UX-004
+    subject: S12
+    status: candidate
+    path: subjects/S12-ui-ux-product-feel/standards/UX-004.md
+  - id: UX-005
+    subject: S12
+    status: candidate
+    path: subjects/S12-ui-ux-product-feel/standards/UX-005.md
