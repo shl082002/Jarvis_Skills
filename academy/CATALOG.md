@@ -51,6 +51,12 @@ Map of subjects → notes → standards.
 |------|-----------|
 | [testing-discipline](subjects/S06-testing-verification/notes/testing-discipline.md) | TEST-001…004 |
 
+### S07 — Error handling & observability · `subjects/S07-error-handling-observability/`
+
+| Note | Standards |
+|------|-----------|
+| [errors-and-observability](subjects/S07-error-handling-observability/notes/errors-and-observability.md) | OBS-001…004 |
+
 ### S08 — Security · `subjects/S08-security/`
 
 | Note | Standards |
@@ -88,7 +94,7 @@ Map of subjects → notes → standards.
 
 ## Stub subjects
 
-S07 · S13 · S14 · S15 · S16 · S17 · S18  
+S13 · S14 · S15 · S16 · S17 · S18  
 
 Each has empty `notes/README.md` + `standards/README.md`. Activate → write notes → add law cards under **that** subject’s `standards/`.
 
@@ -104,6 +110,7 @@ Each has empty `notes/README.md` + `standards/README.md`. Activate → write not
 | TS- | S04-typescript-code-quality |
 | API- / WS- | S05-api-design-contracts |
 | TEST- | S06-testing-verification |
+| OBS- | S07-error-handling-observability |
 | SEC- | S08-security |
 | FE-ARCH- | S09-react-frontend-architecture |
 | CSS-RESP- | S10-css-responsive-layout |

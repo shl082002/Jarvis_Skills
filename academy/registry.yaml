@@ -1,7 +1,7 @@
 # Jarvis Engineering Academy — registry v0.2
 # Portable company-engineering law. Zero project domain knowledge.
 # Project Product Truth lives in WORKROOM/context/ (see skills/project-context/).
-version: 0.5.0
+version: 0.6.0
 updated: "2026-08-26"
 
 review_board:
@@ -55,7 +55,7 @@ subjects:
     slug: error-handling-observability
     title: Error handling & observability
     tier: A
-    status: stub
+    status: active
     owner_employee: builder
     enforcer: verifier
   - id: S08
@@ -335,3 +335,19 @@ standards:
     subject: S08
     status: approved
     path: subjects/S08-security/standards/SEC-004.md
+  - id: OBS-001
+    subject: S07
+    status: approved
+    path: subjects/S07-error-handling-observability/standards/OBS-001.md
+  - id: OBS-002
+    subject: S07
+    status: approved
+    path: subjects/S07-error-handling-observability/standards/OBS-002.md
+  - id: OBS-003
+    subject: S07
+    status: approved
+    path: subjects/S07-error-handling-observability/standards/OBS-003.md
+  - id: OBS-004
+    subject: S07
+    status: approved
+    path: subjects/S07-error-handling-observability/standards/OBS-004.md
