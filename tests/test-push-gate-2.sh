@@ -106,18 +106,73 @@ t "sh -c sudo inside"      "sudo is hard-denied" "sh -c 'sudo rm -rf /x'"
 t "compound inner, 1 push" "SILENT" "sh -c 'cd /tmp && git push origin feat-x'"
 grant_eaten "compound inner counted as ONE push"
 
-echo "== (H2b) unresolvable wrapped content is REFUSED, never guessed =="
+echo "== (H2b) a wrapped push/remote shell composed at run time is REFUSED, never guessed =="
 grant_open
 t "sh -c with \$var"       "WRAPPED COMMAND REFUSED" 'sh -c "git push origin $BRANCH"'
 grant_intact "sh -c \$var"
-t "bash -c whole-\$var"    "WRAPPED COMMAND REFUSED" 'bash -c "$CMD"'
-grant_intact "bash -c \$CMD"
-t "sh -c backticks"        "WRAPPED COMMAND REFUSED" 'sh -c "`build-cmd`"'
-grant_intact "backticks"
+t "sh -c glued \"\$BR\""   "WRAPPED COMMAND REFUSED" 'sh -c '"'"'git push origin '"'"'"$BR"' "$BASE/repo-feat"
+grant_intact "glued \$BR"
+t "sh -c \$(…) naming push" "WRAPPED COMMAND REFUSED" 'sh -c "$(echo git push origin main)"'
+grant_intact "\$(…) push"
+t "eval \$X ssh"           "WRAPPED COMMAND REFUSED" 'eval "$PRE ssh host uptime"'
+grant_intact "eval \$X ssh"
 t "sh -c missing string"   "WRAPPED COMMAND REFUSED" 'sh -c'
 t "sh -c unterminated"     "WRAPPED COMMAND REFUSED" "sh -c 'git push origin feat"
-t "eval composed text"     "WRAPPED COMMAND REFUSED" 'eval "$(get-cmd)"'
-grant_intact "eval composed"
+t "sh -c unterminated glue" "WRAPPED COMMAND REFUSED" "sh -c 'git push origin feat-x'\"; git status"
+grant_intact "unterminated glue"
+# run-time text that names NOTHING gated is benign — it must NOT be refused
+# (the EXPAND false-positive class EDITH measured on 73a39ee: 3 -> 11 denials)
+t "bash -c whole-\$var (no token)" "SILENT" 'bash -c "$CMD"'
+t "sh -c backticks (no token)"     "SILENT" 'sh -c "`build-cmd`"'
+t "eval composed (no token)"       "SILENT" 'eval "$(get-cmd)"'
+grant_intact "benign run-time text"
+
+echo "== (H2e) CONCATENATED / glued -c strings — EDITH's ALLOWED rows, verbatim, now DENY =="
+grant_open
+t "row1 sh -c 'git push'\" origin main\""  "mainline" 'sh -c '"'"'git push'"'"'" origin main"' "$BASE/repo-feat"
+grant_intact "row1"
+t "row2 sh -c \"git push origin \"main"    "mainline" 'sh -c "git push origin "main' "$BASE/repo-feat"
+grant_intact "row2"
+t "row3 sh -c 'git push origin '\"\$BR\""  "REFUSED"  'sh -c '"'"'git push origin '"'"'"$BR"' "$BASE/repo-feat"
+grant_intact "row3"
+t "row4 'feat-x'\$'\\n''ssh host'"         "REMOTE SHELL REFUSED" "sh -c 'git push origin feat-x'\$'\\n''ssh host'"
+grant_intact "row4 (H1 via H2)"
+t "row4b 'feat-x'\" && ssh host\""         "REMOTE SHELL REFUSED" "sh -c 'git push origin feat-x'\" && ssh host\""
+grant_intact "row4b"
+t "row5 sh -c git\\ push\\ origin\\ main"  "mainline" 'sh -c git\ push\ origin\ main'
+grant_intact "row5"
+t "row6 sh -c git' push origin main'"      "mainline" "sh -c git' push origin main'"
+grant_intact "row6"
+rm -f "$GRANT"
+t "row7 = row5, NO grant"                  "mainline" 'sh -c git\ push\ origin\ main'
+t "row8 = row6, NO grant"                  "mainline" "sh -c git' push origin main'"
+t "glued feature push, no grant"           "No grant is open" "sh -c git' push origin feat-x'"
+grant_open
+t "glued feature push, granted"            "SILENT" "sh -c 'git push origin 'feat-x"
+grant_eaten "glued feature push"
+grant_open
+t "glued force flag"                       "Force-push" "sh -c 'git push '--force' origin feat-x'"
+grant_intact "glued force"
+t "dq-escaped nest, mainline"              "mainline" 'bash -c "sh -c \"git push origin main\""'
+grant_intact "dq-escaped nest"
+t "\$'…' whole string, mainline"           "mainline" "sh -c \$'git push origin main'"
+grant_intact "\$'…' whole"
+
+echo "== (H2f) wrapped BARE push resolves against the OUTER cd (EDITH rows 9-10) =="
+grant_open
+t "row9  cd mainup && sh -c 'git push'"    "mainline" "cd $BASE/repo-mainup && sh -c 'git push'" "$BASE/repo-feat"
+grant_intact "row9"
+t "row10 cd mainup && eval 'git push'"     "mainline" "cd $BASE/repo-mainup && eval 'git push'" "$BASE/repo-feat"
+grant_intact "row10"
+t "cd feat && sh -c 'git push' (control)"  "SILENT" "cd $BASE/repo-feat && sh -c 'git push'" "$BASE/repo-mainup"
+grant_eaten "cd feat wrapped bare"
+grant_open
+t "outer cd feat, inner cd mainup"         "could not be resolved" "cd $BASE/repo-feat && sh -c 'cd $BASE/repo-mainup && git push'" "/nonexistent"
+grant_intact "two distinct cd"
+t "cd AFTER the push does not count"       "mainline" "git push && cd $BASE/repo-feat" "$BASE/repo-mainup"
+grant_intact "cd after push"
+t "same cd twice is not ambiguous"         "SILENT" "cd $BASE/repo-feat && sh -c 'cd $BASE/repo-feat && git push'" "/nonexistent"
+grant_eaten "same cd twice"
 
 echo "== (H2c) eval carries the same rules =="
 grant_open
@@ -132,6 +187,52 @@ t "bash -c build"          "SILENT" 'bash -c "npm run build"'
 t "sh script file"         "SILENT" "sh scripts/setup.sh"
 t "bare eval"              "SILENT" "eval"
 t "exec bash (interactive)" "SILENT" "exec bash"
+t "sh -c ''"               "SILENT" "sh -c ''"
+t "bash -c git status"     "SILENT" "bash -c 'git status && git log -1'"
+
+echo "== (H2g) benign run-time text stays SILENT (EDITH's EXPAND false-positive class) =="
+grant_open
+t "bash -c 'echo \$HOME'"           "SILENT" 'bash -c '"'"'echo $HOME'"'"
+t "bash -c \"npm … --env=\$E\""     "SILENT" 'bash -c "npm run build -- --env=$NODE_ENV"'
+t "eval \"\$(brew shellenv)\""      "SILENT" 'eval "$(brew shellenv)"'
+t "eval \"\$(direnv hook zsh)\""    "SILENT" 'eval "$(direnv hook zsh)"'
+t "eval \"\$(pyenv init -)\""       "SILENT" 'eval "$(pyenv init -)"'
+t "eval \"\$(ssh-agent -s)\""       "SILENT" 'eval "$(ssh-agent -s)"'
+t "timeout 10 bash -c 'curl \$URL'" "SILENT" 'timeout 10 bash -c '"'"'curl -s $URL | head'"'"
+t "xargs sh -c 'wc -l \"\$@\"' _"   "SILENT" 'ls | xargs sh -c '"'"'wc -l "$@"'"'"' _'
+t "bash -c \"cat \$HOME/.ssh/config\"" "SILENT" 'bash -c "cat $HOME/.ssh/config"'
+t "bash -c 'ssh-add \$KEY'"         "SILENT" 'bash -c '"'"'ssh-add $KEY'"'"
+t "heredoc script: bash -c \"echo \$HOME\"" "SILENT" $'cat > x.sh <<\'EOF\'\n#!/bin/bash\nbash -c "echo $HOME"\nEOF'
+t "heredoc script: eval \"\$(ssh-agent -s)\"" "SILENT" $'cat > x.sh <<\'EOF\'\neval "$(ssh-agent -s)"\nEOF'
+t "heredoc script: sh -c \"\$CMD\"" "SILENT" $'cat > x.sh <<\'EOF\'\nsh -c "$CMD"\nEOF'
+grant_intact "benign run-time text never touches the grant"
+rm -f "$GRANT"
+
+echo "== (S) shim probe: the shell really delivers what the gate now judges =="
+# git/ssh are SHIMMED first on PATH and only echo their argv — nothing runs for
+# real. Each probe is a payload the gate DENIES above; this proves the denial
+# was of a real push/remote shell, not of a phantom. (EDITH's probe pattern.)
+SHIM="$BASE/shim"; mkdir -p "$SHIM"
+printf '#!/bin/sh\necho "SHIM-git argv: [$*]"\n' > "$SHIM/git"
+printf '#!/bin/sh\necho "SHIM-ssh argv: [$*]"\n' > "$SHIM/ssh"
+chmod +x "$SHIM/git" "$SHIM/ssh"
+probe() { # probe <name> <payload> <expected shim output substring>
+  local out
+  out=$(cd "$BASE" && BR=main PATH="$SHIM:$PATH" bash -c "$2" 2>&1)
+  if printf '%s' "$out" | grep -qF "$3"; then
+    echo "  ok   shim: $1 -> $(printf '%s' "$out" | grep -F 'SHIM-' | tr '\n' ' ')"
+  else echo "  FAIL shim: $1: expected [$3], shell delivered: $out"; fail=1; fi
+}
+probe "row1"  'sh -c '"'"'git push'"'"'" origin main"'         "SHIM-git argv: [push origin main]"
+probe "row2"  'sh -c "git push origin "main'                    "SHIM-git argv: [push origin main]"
+probe "row3"  'sh -c '"'"'git push origin '"'"'"$BR"'           "SHIM-git argv: [push origin main]"
+probe "row4"  "sh -c 'git push origin feat-x'\$'\\n''ssh host'" "SHIM-ssh argv: [host]"
+probe "row5"  'sh -c git\ push\ origin\ main'                   "SHIM-git argv: [push origin main]"
+probe "row6"  "sh -c git' push origin main'"                    "SHIM-git argv: [push origin main]"
+probe "row9"  "cd $BASE/repo-mainup && sh -c 'pwd; git push'"  "repo-mainup"
+probe "row9 push" "cd $BASE/repo-mainup && sh -c 'pwd; git push'" "SHIM-git argv: [push]"
+probe "\$'…' whole" "sh -c \$'git push origin main'"            "SHIM-git argv: [push origin main]"
+probe "glued force" "sh -c 'git push '--force' origin feat-x'"  "SHIM-git argv: [push --force origin feat-x]"
 
 echo "== (R) regressions: every WO-001-era behavior preserved =="
 rm -f "$GRANT"

@@ -30,10 +30,13 @@
 #
 # WRAPPED COMMANDS (WO-002): sh/bash/zsh -c "…" and eval carry commands inside
 #   quoted strings that the separator-anchored patterns cannot see. The carried
-#   string is resolved and judged under the SAME rules as a bare command; when
-#   it cannot be confidently resolved (run-time $-expansion, backticks,
-#   unterminated quotes, a missing -c string), the gate REFUSES rather than
-#   guesses — its own bare-push doctrine, applied to wrappers.
+#   string is resolved — every adjacent segment of the word glued as the shell
+#   glues it ('a'"b", git\ push, 'x'$'\n''y') — and judged under the SAME
+#   rules as a bare command, a wrapped bare push resolving against the OUTER
+#   `cd` too. Unterminated quotes or a missing -c string always refuse. A
+#   string composed at run time ($-expansion, backticks) refuses ONLY when it
+#   names a push or remote shell: `eval "$(brew shellenv)"` stays silent, while
+#   `sh -c 'git push origin '"$BR"` is refused rather than guessed.
 #
 # PORTABILITY: nothing here is project-bound. The grant token and the audit log
 #   live under the workroom (`<root>/.jarvis/run/`), and the root is resolved from
@@ -82,7 +85,8 @@ def out(decision, reason):
     sys.exit(0)
 
 SEP = r'(?:^|[;&|(\n]|\$\()\s*'
-ANY_PUSH = re.compile(SEP + r'git\s+(?:(?:-C|-c)\s+\S+\s+|--\S+(?:=\S+)?\s+)*push(?:\s|$)')
+GITPUSH  = r'git\s+(?:(?:-C|-c)\s+\S+\s+|--\S+(?:=\S+)?\s+)*push'
+ANY_PUSH = re.compile(SEP + GITPUSH + r'(?:\s|$)')
 REMOTE   = re.compile(SEP + r'(?:ssh|scp|sftp|rsync)(?:\s|$)')
 WRAPPED  = re.compile(SEP + r'(?:timeout\s+\S+|env(?:\s+\w+=\S+)+|nohup|nice(?:\s+-n\s*\S+)?'
                             r'|stdbuf\s+\S+|xargs(?:\s+-\S+)*|command|exec)\s+(?:ssh|scp|sftp|rsync)(?:\s|$)')
@@ -98,8 +102,15 @@ WRAP_PRE = (r'(?:(?:command|exec|nohup)\s+|(?:timeout|stdbuf)\s+\S+\s+'
 SHELL_AT = re.compile(SEP + WRAP_PRE + r'(?:[\w./-]*/)?(?:sh|bash|zsh|dash|ksh)(?=\s|$)')
 EVAL_AT  = re.compile(SEP + r'eval(?=\s|$)')
 EXPAND   = re.compile(r'[$`]')
+# A gated word anywhere in a wrapped string (no separator anchoring — the text
+# may be a glued fragment). Run-time composition is refused ONLY when one of
+# these is present; `eval "$(brew shellenv)"` and friends must stay silent.
+TOKEN    = re.compile(r'(?<![\w-])' + GITPUSH + r'(?![\w-])'
+                      r'|(?<![\w./-])(?:ssh|scp|sftp|rsync|sudo)(?![\w-])')
 CFLAG    = re.compile(r'^-[A-Za-z]*c[A-Za-z]*$')   # short-option cluster carrying -c
 MAXDEPTH = 5
+ANSI     = {'n': '\n', 't': '\t', 'r': '\r', 'a': '\a', 'b': '\b', 'f': '\f', 'v': '\v',
+            'e': '\x1b', 'E': '\x1b', '\\': '\\', "'": "'", '"': '"', '?': '?', '0': '\0'}
 
 pushes = []          # (statement, context_text) for every push found at any depth
 
@@ -125,9 +136,12 @@ def target_dir(text, seg):
     m = re.search(r'git\s+-C\s+(\S+|"[^"]*"|\'[^\']*\')', seg)
     if m:
         return m.group(1).strip('"\'')
-    m = re.search(r'(?:^|[;&|(\n])\s*cd\s+(\S+|"[^"]*"|\'[^\']*\')', text)
-    if m:
-        return m.group(1).strip('"\'')
+    cds = [c.strip('"\'') for c in
+           re.findall(r'(?:^|[;&|(\n])\s*cd\s+(\S+|"[^"]*"|\'[^\']*\')', text)]
+    if len(set(cds)) > 1:                 # outer cd vs inner cd: refuse, don't guess
+        return "<unresolvable: several cd targets: " + ", ".join(cds) + ">"
+    if cds:
+        return cds[0]
     return payload.get("cwd") or os.getcwd()
 
 def git(d, *args):
@@ -157,6 +171,84 @@ def explicit_refspecs(seg):
             continue
         pos.append(t)
     return pos[1:] if len(pos) >= 1 else []      # drop the remote
+
+def ansi_c(body):
+    """$'…' (ANSI-C quoting) is static — decode it instead of refusing it."""
+    def rep(m):
+        s = m.group(1)
+        if s[0] == 'x' and len(s) > 1:      return chr(int(s[1:], 16))
+        if s[0] in 'uU' and len(s) > 1:     return chr(int(s[1:], 16))
+        if s[0] in '01234567':              return chr(int(s, 8) & 0xFF)
+        return ANSI.get(s, '\\' + s)
+    return re.sub(r'\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3}|.)',
+                  rep, body, flags=re.S)
+
+def subst_end(s, j):
+    """End (exclusive) of the $(…) / ${…} / `…` starting at s[j]; -1 if open."""
+    if s[j] == '`':
+        k = s.find('`', j + 1)
+        return -1 if k < 0 else k + 1
+    open_, close = ('(', ')') if s[j + 1] == '(' else ('{', '}')
+    depth, k = 0, j + 1
+    while k < len(s):
+        if s[k] == open_:    depth += 1
+        elif s[k] == close:
+            depth -= 1
+            if depth == 0:
+                return k + 1
+        k += 1
+    return -1
+
+def shell_word(tail, i):
+    """Glue ONE shell word starting at tail[i] exactly as the shell glues it:
+       every adjacent "…" '…' $'…' bare and \\-escaped segment becomes one
+       string ('a'"b"c, git\\ push, 'x'$'\\n''y'). Judging only the first
+       segment let the rest ride through unseen (EDITH, WO-002 rework).
+       Returns (word, end) — or (None, why) when a quote/substitution is open.
+       Substitution bodies are kept verbatim so TOKEN can see inside them."""
+    n = len(tail); parts = []; j = i
+    while j < n and tail[j] not in ' \t\n;&|()<>':
+        ch = tail[j]
+        if ch == "'":
+            k = tail.find("'", j + 1)
+            if k < 0:
+                return None, 'an unterminated single quote'
+            parts.append(tail[j + 1:k]); j = k + 1
+        elif tail.startswith("$'", j):
+            m = re.match(r"\$'((?:[^'\\]|\\.)*)'", tail[j:], re.S)
+            if not m:
+                return None, 'an unterminated single quote'
+            parts.append(ansi_c(m.group(1))); j += m.end()
+        elif ch == '"' or tail.startswith('$"', j):
+            j += 2 if ch == '$' else 1
+            while j < n and tail[j] != '"':
+                if tail[j] == '\\' and j + 1 < n:
+                    nxt = tail[j + 1]
+                    if nxt != '\n':
+                        parts.append(nxt if nxt in '$`"\\' else tail[j:j + 2])
+                    j += 2
+                elif tail.startswith('$(', j) or tail.startswith('${', j) or tail[j] == '`':
+                    k = subst_end(tail, j)
+                    if k < 0:
+                        return None, 'an unterminated substitution'
+                    parts.append(tail[j:k]); j = k
+                else:
+                    parts.append(tail[j]); j += 1
+            if j >= n:
+                return None, 'an unterminated double quote'
+            j += 1
+        elif ch == '\\':
+            if j + 1 < n and tail[j + 1] != '\n':
+                parts.append(tail[j + 1])
+            j += 2
+        elif tail.startswith('$(', j) or tail.startswith('${', j) or ch == '`':
+            k = subst_end(tail, j)
+            if k < 0:
+                return None, 'an unterminated substitution'
+            parts.append(tail[j:k]); j = k
+        else:
+            parts.append(ch); j += 1
+    return ''.join(parts), j
 
 def shell_arg(tail):
     """Parse the argv after a shell word. Returns (kind, payload, lo, hi), spans
@@ -189,29 +281,21 @@ def shell_arg(tail):
             elif CFLAG.match(flag):
                 saw_c = True
             i = j; continue
-        if c == '"':
-            m = re.match(r'"((?:[^"\\]|\\.)*)"', tail[i:], re.S)
-            if not m:
-                return ('refuse', 'an unterminated double quote', i, n)
-            return (('inner' if saw_c else 'noc'),
-                    re.sub(r'\\(.)', r'\1', m.group(1)), i, i + m.end())
-        if c == "'":
-            m = re.match(r"'([^']*)'", tail[i:], re.S)
-            if not m:
-                return ('refuse', 'an unterminated single quote', i, n)
-            return (('inner' if saw_c else 'noc'), m.group(1), i, i + m.end())
-        j = i
-        while j < n and tail[j] not in ' \t;&|\n':
-            j += 1
-        return (('inner' if saw_c else 'noc'), tail[i:j], i, j)
+        # the operand is ONE shell word — glue every adjacent segment of it
+        word, end = shell_word(tail, i)
+        if word is None:
+            return ('refuse', end, i, n)
+        return (('inner' if saw_c else 'noc'), word, i, end)
     if saw_c:
         return ('refuse', 'no command string follows -c', 0, n)
     return ('noc', '', 0, n)
 
-def scan(text, depth):
+def scan(text, depth, parents=()):
     """The hard-deny sweep over one command text — wrapped strings included —
        plus push collection. Denies exit immediately; NO allow decision here,
-       so every deny class is evaluated before any exit-0 path can run."""
+       so every deny class is evaluated before any exit-0 path can run.
+       `parents`: the enclosing texts up to the wrapper, outermost first — a
+       bare push inside a wrapper is resolved against the outer `cd` too."""
     if depth >= MAXDEPTH:
         refuse_wrapped("wrappers nested too deep to resolve", text)
     if SUDO.search(text):
@@ -231,12 +315,13 @@ def scan(text, depth):
             continue                # script-file/stdin form — not the -c class
         if kind == 'refuse':
             refuse_wrapped(inner, text[m.start():hi])
-        if EXPAND.search(inner):
-            refuse_wrapped("its command string contains $-expansion or backticks, "
-                           "decided only at run time", text[m.start():hi])
+        if EXPAND.search(inner) and TOKEN.search(inner):
+            refuse_wrapped("its command string names a push or remote shell but is "
+                           "composed only at run time ($-expansion or backticks)",
+                           text[m.start():hi])
         for k in range(lo, hi):
             masked[k] = ' '
-        scan(inner, depth + 1)
+        scan(inner, depth + 1, parents + (text[:m.start()],))
     text2 = ''.join(masked)
     for m in EVAL_AT.finditer(text2):
         lo = m.end(); hi = len(text2); q = None; k = lo
@@ -258,17 +343,21 @@ def scan(text, depth):
         if q is not None:
             refuse_wrapped("an unterminated quote after eval", rest)
         if EXPAND.search(rest):
-            refuse_wrapped("eval of text composed only at run time", rest)
+            if TOKEN.search(rest):
+                refuse_wrapped("eval of a push or remote shell composed only at run time", rest)
+            continue                # run-time text naming nothing gated: benign
         try:
             inner = ' '.join(shlex.split(rest))
         except Exception:
             refuse_wrapped("an eval argument that cannot be parsed", rest)
         for k in range(lo, hi):
             masked[k] = ' '
-        scan(inner, depth + 1)
+        scan(inner, depth + 1, parents + (text2[:m.start()],))
     mtext = ''.join(masked)
     for m in ANY_PUSH.finditer(mtext):
-        pushes.append((statement_of(mtext, m), mtext))
+        # context = every enclosing text up to the wrapper, then this text up
+        # to the push: a `cd` AFTER the push never decides where it runs.
+        pushes.append((statement_of(mtext, m), '\n'.join(parents + (mtext[:m.start()],))))
 
 # ── phase 1: hard-deny sweep of the ENTIRE command, wrappers included ────────
 scan(cmd, 0)
