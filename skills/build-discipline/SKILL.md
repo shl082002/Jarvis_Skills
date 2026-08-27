@@ -71,3 +71,11 @@ Before each slice's commit, using the project's own gates:
   a user flow.
 - Match the surrounding code's style and the project's own design tokens;
   minimal diffs; touch only what the slice needs.
+
+## Slice owner until green (ratified ruling, imported from the flagship house 2026-08-27)
+
+The builder who owns a slice keeps it — in a close async loop — until the
+principal calls it green. Nobody (the assistant included) hand-patches an owned
+slice; findings route back to the owner as input. Origin: flagship chronicle
+2026-08-10, ratified into the kit by Session 1.
+*Why: split ownership dissolves accountability exactly when a slice is weakest.*

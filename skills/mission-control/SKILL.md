@@ -54,3 +54,9 @@ Discuss/plan mode still **blocks FRIDAY** until build.
 
 Confirm with `svc status` (observed, not assumed). Offer the loopback URL.
 Do not claim the UI is current without a live check.
+
+## Fleet runs async by default (ratified ruling, imported from the flagship house 2026-08-27)
+
+Delegated fleet work runs in the background by default; the commander's chat
+stays free for the principal. Foreground only when the very next action depends
+on the result. Origin: flagship chronicle 2026-08-10, ratified by Session 1.
