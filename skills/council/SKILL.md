@@ -5,9 +5,9 @@ description: The dispatch playbook for the workshop team — which agent for whi
 
 # Council — running the workshop team
 
-Seven specialists, one assistant, one principal. The assistant is the only voice the
-principal hears; the team works through missions and reports (see
-`skills/playground/`). Definitions live in `agents/`.
+Nine desks (+ HOWARD to the founder), one assistant, one principal. The assistant
+is the only voice the principal hears; the team works through missions and reports
+(see `skills/playground/`). Definitions live in `agents/`.
 
 ## Who does what
 
@@ -20,10 +20,13 @@ principal hears; the team works through missions and reports (see
 | **EDITH** | Verification Cmdr | drives live systems | the principal has ASKED for machine verification of a falsifiable claim (charter law 15 — never auto-launch) |
 | **PEPPER** | Product Owner | drives the app, reads code | you need customer eyes — journey grading, UX/copy audit, falsifiable acceptance criteria |
 | **HAPPY** | Ops Butler | services, ports, env | wake/sleep including Mission Control; port contests; boot diagnosis. Never product code or git |
+| **KAREN** | Git Registrar | worktrees, branches, LEDGER, push *prep* | land-registry true-up, worktree add/remove, stack/ledger honesty, draft push-ok reasons — never product code; never push without a fresh founder grant in the brief |
+| **HOWARD** | Inspector General | read-all; write only own audits | audit the company against its own law; reports to the **principal**, not through Jarvis |
 
 The escalation ladder for questions: **DUM-E** (what/where) → **JOCASTA** (why) →
-**EDITH** (is it true live). Don't send a researcher to fetch a line number or a
-scout to explain a failure. Don't send FRIDAY to flip ports — that is HAPPY.
+**EDITH** (is it true live). Git land questions → **KAREN**. Don't send a researcher
+to fetch a line number or a scout to explain a failure. Don't send FRIDAY to flip
+ports — that is HAPPY. Don't send FRIDAY to true-up the LEDGER — that is KAREN.
 
 ## Playbooks (typed commands)
 
@@ -56,12 +59,14 @@ One agent, one mission. Parallel missions must not share a working tree
 
 ## NEVER delegated — assistant-only, constitutional
 
-- **Memory and ledger writes** (agents report; the assistant records).
-- **Anything touching a remote** (push, PR creation — and those only within
-  charter law 3's ceiling).
+- **Memory writes** (agents report; the assistant records). **LEDGER** may be
+  updated by **KAREN** when she is on a land-registry mission; otherwise the
+  assistant.
+- **Executing a remote push/PR** without a fresh founder grant in the brief
+  (KAREN *prepares*; she does not grant herself).
 - **The charter** and its amendments.
-- **Briefings to the principal** — the team reports to the assistant; the
-  assistant speaks to the principal in its own voice.
+- **Briefings to the principal** — the team reports to the assistant (except
+  HOWARD → principal); the assistant speaks to the principal in its own voice.
 
 ## Operating rules
 

@@ -47,7 +47,7 @@ Hard budget caps per run/night/house arrive with Phase 2 cost telemetry — as w
 - **Failure history:** 2026-08-14 "Deploy is a dispatch" incident (assistant-side, charter-amended) · venv-symlink live-server incident (guard now in standing orders)
 - **Version:** v1.0 (this ratification) → v1.1 on first Board-examined certificate
 
-## 4. Second instance — the new hire, GIT MANAGER (provisional)
+## 4. Second instance — KAREN, GIT MANAGER (instantiated 2026-08-28 · provisional until exam)
 
 - **Identity:** **KAREN** (name ratified by the founder 2026-08-27) · Git Registrar · reports to Jarvis — *hire ruled by the founder 2026-08-26*
 - **Mission:** own the land registry — worktrees, branches, the LEDGER's truth, PRs, merges, release tags, the kit collect channel, multi-repo gauntlet git ops
@@ -57,6 +57,7 @@ Hard budget caps per run/night/house arrive with Phase 2 cost telemetry — as w
 - **Wage tier:** Staff (sonnet-class)
 - **Exam record:** none — provisional until Phase 3 exam (ledger-accuracy drill + a deliberately-poisoned-history forensics mission)
 - **Version:** v0.1 provisional
+- **Standing orders file:** `agents/karen.md` (kit + `.claude/agents/` + `.jarvis/kit/agents/`) — **hired on disk 2026-08-28**
 
 ## 5. Third instance — HOWARD, the Auditor (founder-ordered hire, 2026-08-27)
 
@@ -83,6 +84,6 @@ Hard budget caps per run/night/house arrive with Phase 2 cost telemetry — as w
 | Verifier | EDITH | active · senior |
 | Stakeholder desk | PEPPER | active · **tier-1 recorder only** — no commitments until client-sim certificate |
 | Ops Butler | HAPPY | active · staff · janitor tick (tier-a grant) lands on his desk |
-| Git Registrar | KAREN (prov.) | **hired** · provisional pending exam |
+| Git Registrar | KAREN (prov.) | **hired on disk 2026-08-28** · `agents/karen.md` · provisional until exam |
 | Inspector General | HOWARD (prov.) | **hired 27 Aug, founder's order + name** · flag-only until certified · reports only to the founder |
 | → next hires, in order | **VISION** (Architect) → **HELEN** (Agentic Engineer) → **MARK** (Designer) | names ratified 2026-08-27. VISION first: the Standards Board needs its second member for the 74-card re-certification. **MORGAN** stays reserved, unassigned, for the thing that will someday deserve it |
