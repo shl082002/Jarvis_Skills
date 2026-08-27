@@ -51,44 +51,62 @@
 #   names a push or remote shell: `eval "$(brew shellenv)"` stays silent, while
 #   `sh -c 'git push origin '"$BR"` is refused rather than guessed.
 #
+# FAIL CLOSED (WO-003, HOWARD F3): "allow" is an AFFIRMATIVE verdict, never the
+#   absence of one. The python judge must print exactly `ALLOW` for a command to
+#   pass; a judged deny is the JSON below on exit 0 (the path proven live). Every
+#   other outcome — python3 missing, the judge crashing, an unparsable payload, an
+#   empty or foreign verdict, a bash error in this wrapper — is a DENY emitted by
+#   pure bash: deny JSON on stdout, the reason on stderr, and exit 2, which the
+#   harness documents as the blocking code ("exit 2 blocks whether or not you
+#   print JSON"; exit 1 with no valid JSON is a NON-blocking error and the tool
+#   call proceeds). A hook that reaches the harness timeout renders no decision
+#   at all, so the judge keeps its own I/O short: the two git calls on the
+#   bare-push path are capped at 3s each (hook timeout in settings: 10s).
+#
 # PORTABILITY: nothing here is project-bound. The grant token and the audit log
 #   live under the workroom (`<root>/.jarvis/run/`), and the root is resolved from
 #   CLAUDE_PROJECT_DIR, falling back to two levels up from this hook file.
 
-set -e
-INPUT=$(cat)
+set -u
+
+# Last-resort deny, pure bash: no python, no jq, no temp file. The detail is
+# sanitised (no quotes, backslashes or newlines) so the JSON is valid by
+# construction; exit 2 blocks even if the JSON were ever rejected. The ERR trap
+# is cleared first so a failure inside here cannot recurse.
+fail_closed() {
+  trap - ERR
+  local detail
+  detail=$(printf '%s' "$1" | tr -d '"\\' | tr '\r\n\t' '   ' | cut -c1-300) || detail="(detail unavailable)"
+  printf '%s\n' "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"GATE FAILED CLOSED — the law 17 push gate could not judge this command, so it refuses rather than guesses (nothing was consumed). ${detail}\"}}"
+  printf 'GATE FAILED CLOSED — %s\n' "$detail" >&2
+  exit 2
+}
+trap 'fail_closed "unexpected error in the hook wrapper (bash line $LINENO)"' ERR
+
+INPUT=$(cat) || INPUT=""
 
 # Workspace root: the harness sets CLAUDE_PROJECT_DIR; otherwise this hook lives
 # at <root>/.claude/hooks/, so two levels up is the root.
 ROOT="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
-# The gate is written in python3 (no third-party imports). If python3 is missing the
-# gate cannot evaluate anything — so it must FAIL CLOSED on the commands that leave
-# this machine, never fail open. Everything else still runs untouched.
-if ! command -v python3 >/dev/null 2>&1; then
-  case "$INPUT" in
-    *push*|*ssh*|*scp*|*sftp*|*rsync*|*sudo*)
-      printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"GATE UNAVAILABLE — python3 is not installed, so the law 17 push gate cannot evaluate this command. Refusing rather than guessing. Install python3, or have the principal run this command."}}'
-      ;;
-  esac
-  exit 0
-fi
+# The gate is written in python3 (no third-party imports). Without python3 the
+# gate cannot judge ANY command, so it fails closed on all of them (WO-003; the
+# WO-001 wrapper let non-push text through unjudged).
+command -v python3 >/dev/null 2>&1 \
+  || fail_closed "python3 is not installed, so the gate cannot evaluate any command. Install python3, or have the principal run this command by hand."
 
+# The judge lives in a function: bash 3.2 cannot parse a heredoc with backticks
+# directly inside $(…), but parses it fine as a function body.
+gate() {
 python3 - "$INPUT" "$ROOT" <<'PY'
 import json, os, re, shlex, subprocess, sys, time
 
-ROOT    = sys.argv[2] if len(sys.argv) > 2 else os.getcwd()
+ROOT    = (sys.argv[2] if len(sys.argv) > 2 else "") or os.getcwd()
 GRANT   = os.path.join(ROOT, ".jarvis", "run", "PUSH_GRANT")
 PUSHLOG = os.path.join(ROOT, ".jarvis", "run", "push-log")
 CLI     = os.path.join(ROOT, ".jarvis", "bin", "gauntlet")
 TTL     = 600
 MAINLINE = {"main", "master", "dev", "development", "trunk", "release", "prod", "production"}
-
-try:
-    payload = json.loads(sys.argv[1])
-    cmd = payload.get("tool_input", {}).get("command", "") or ""
-except Exception:
-    sys.exit(0)
 
 def out(decision, reason):
     print(json.dumps({"hookSpecificOutput": {
@@ -96,6 +114,32 @@ def out(decision, reason):
         "permissionDecision": decision,
         "permissionDecisionReason": reason}}))
     sys.exit(0)
+
+def allow():
+    """The ONLY way a command passes: an affirmative verdict the wrapper checks
+       for byte-for-byte. Silence, a crash or anything else is a deny."""
+    print("ALLOW")
+    sys.exit(0)
+
+# The payload is judged, never assumed: a payload this gate cannot read is a
+# DENY (WO-003) — the old `except: exit 0` was a silent allow (HOWARD F3).
+# Non-Bash tools are not this gate's class: identify the tool FIRST, then require
+# Bash's command field — otherwise a Read/Edit payload (no `command`) falsely
+# fails closed before the tool check (WO-003 F1 regression).
+try:
+    payload = json.loads(sys.argv[1] if len(sys.argv) > 1 else "")
+    if not isinstance(payload, dict):
+        raise TypeError("payload is not a JSON object")
+    tool = payload.get("tool_name") or "Bash"
+    if tool != "Bash":
+        allow()                     # another tool's payload: not this gate's class
+    cmd = payload["tool_input"]["command"]
+    if not isinstance(cmd, str):
+        raise TypeError("tool_input.command is not a string")
+except Exception as e:
+    out("deny", "GATE FAILED CLOSED — the hook payload could not be read (%s: %s), so the "
+                "law 17 push gate cannot judge this command and refuses rather than guesses. "
+                "Nothing was consumed." % (type(e).__name__, str(e)[:120]))
 
 SEP = r'(?:^|[;&|(\n]|\$\()\s*'
 GITPUSH  = r'git\s+(?:(?:-C|-c)\s+\S+\s+|--\S+(?:=\S+)?\s+)*push'
@@ -159,7 +203,7 @@ def target_dir(text, seg):
 
 def git(d, *args):
     try:
-        r = subprocess.run(["git", "-C", d, *args], capture_output=True, text=True, timeout=5)
+        r = subprocess.run(["git", "-C", d, *args], capture_output=True, text=True, timeout=3)
         return r.stdout.strip() if r.returncode == 0 else ""
     except Exception:
         return ""
@@ -372,11 +416,15 @@ def scan(text, depth, parents=()):
         # to the push: a `cd` AFTER the push never decides where it runs.
         pushes.append((statement_of(mtext, m), '\n'.join(parents + (mtext[:m.start()],))))
 
-# ── phase 1: hard-deny sweep of the ENTIRE command, wrappers included ────────
-scan(cmd, 0)
+def judge():
+    # ── phase 1: hard-deny sweep of the ENTIRE command, wrappers included ────
+    scan(cmd, 0)
 
-# ── phase 2: the push rules — reached only with zero hard denials ────────────
-if pushes:
+    # ── phase 2: the push rules — reached only with zero hard denials ────────
+    if not pushes:
+        return
+    # (the block below keeps its WO-001/WO-002 bytes; it is now the body of
+    #  judge(), so any exception it raises becomes a deny instead of a crash)
     # one grant = one push: a command carrying N pushes must not consume one
     # grant and run all N. Counted and refused BEFORE any grant is touched.
     if len(pushes) > 1:
@@ -435,7 +483,7 @@ if pushes:
                             f"| {reason} | {' '.join(cmd.split())[:300]}\n")
             except Exception:
                 pass
-            sys.exit(0)                        # silent → the blanket allow runs it
+            allow()                            # granted: the wrapper stays silent
         out("deny", f"PUSH REFUSED — the grant was {int(age//60)}m old and grants expire "
                     f"after {TTL//60}m. It has been cleared. Ask the principal again.")
 
@@ -447,7 +495,25 @@ if pushes:
         "The grant covers ONE push, expires in 10 minutes, and is consumed on use. "
         "Mainline and force-pushes are refused even with a grant.")
 
-# everything else → silent, so the blanket allow keeps the day promptless.
-PY
+# Any exception the judge raises is a DENY, never a crash the harness would
+# treat as "non-blocking, proceed" (HOWARD F3). SystemExit from out()/allow()
+# is not an Exception and passes through untouched.
+try:
+    judge()
+except Exception as e:
+    out("deny", "GATE FAILED CLOSED — the push gate's judge raised %s: %s. It refuses "
+                "rather than guesses; nothing was consumed. Command:\n  %s"
+                % (type(e).__name__, str(e)[:160], cmd.strip()[:200]))
 
-exit 0
+# everything else → the affirmative ALLOW, so the wrapper stays silent and the
+# blanket allow keeps the day promptless.
+allow()
+PY
+}
+VERDICT=$(gate) || fail_closed "the gate's judge did not complete (python3 exit status $?)"
+
+case "$VERDICT" in
+  ALLOW)                      exit 0 ;;                          # silent → normal permission flow
+  '{"hookSpecificOutput"'*)   printf '%s\n' "$VERDICT"; exit 0 ;; # a judged deny (proven-live path)
+  *)                          fail_closed "the judge returned no verdict: ${VERDICT:-<empty>}" ;;
+esac
