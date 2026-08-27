@@ -344,16 +344,25 @@ cmd_enlist() {
   if [ ! -f "$f" ]; then cmd_summon "$n" "$ch" "$app" "$terr" "${6:-50}"; fi
 
   # Seat is exclusive: an occupied front is never silently taken over.
-  if [ -s "$CLAIMS/$n" ]; then
-    local held; held=$(head -n1 "$CLAIMS/$n")
-    if [ "$held" != "$sid" ]; then
-      say "${c_red}✋ DENIED${c_off} — front '$n' is already manned by session: $held"
+  # The claim-file CREATE is the race arbiter (set -C noclobber → O_EXCL): of N
+  # concurrent enlists exactly ONE create succeeds — the kernel picks the winner.
+  # Check-then-write cannot give that guarantee (TOCTOU). A loser writes NOTHING,
+  # so the forward (claims/<front>) and reverse (sessions/<sid>) maps stay
+  # consistent on both outcomes.
+  if ( set -C; printf '%s\n' "$sid" > "$CLAIMS/$n" ) 2>/dev/null; then
+    :  # seat won — the atomic create IS the claim
+  else
+    local held=""
+    [ -s "$CLAIMS/$n" ] && held=$(head -n1 "$CLAIMS/$n")
+    if [ "$held" = "$sid" ]; then
+      :  # already ours (re-enlist after resume/compact) — refresh the reverse map
+    else
+      say "${c_red}✋ DENIED${c_off} — seat taken: front '$n' is already manned by session: ${held:-(claim exists but is unreadable)}"
       say "   Free it deliberately with: gauntlet unbind $n"
       exit 1
     fi
   fi
-  printf '%s\n' "$sid" > "$CLAIMS/$n"
-  printf '%s\n' "$n"   > "$SESSIONS/$sid"
+  printf '%s\n' "$n" > "$SESSIONS/$sid"
   sed -i '' "s|^session:.*|session: CLAIMED $(date '+%d %b %H:%M') (enlist)|" "$f" 2>/dev/null || true
 
   say "${c_grn}🦸 YOU ARE NOW FRONT: $(echo "$n" | tr '[:lower:]' '[:upper:]')${c_off}"
