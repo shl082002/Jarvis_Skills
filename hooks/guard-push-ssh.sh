@@ -10,10 +10,23 @@
 #   · Remote shells are refused (no grant path; the principal runs them).
 #
 # WHY A HOOK, NOT PERMISSION RULES:
-#   `allow: ["Bash"]` keeps the day promptless, but it OUTRANKS every `ask` — from
-#   rules AND from hooks (measured twice, 5 Aug 2026). Rules are prefix matches too,
-#   so `Bash(git push:*)` cannot match `git -C <path> push`. A hook sees the whole
-#   string and its deny is honoured unconditionally.
+#   Rules are prefix matches: `Bash(git push:*)` cannot match `git -C <path> push`,
+#   and no rule can see a push carried inside `sh -c "…"`. A hook sees the whole
+#   string and its deny is honoured unconditionally. The grant is a TOKEN rather
+#   than an `ask` because a token is one-shot by construction — "approved once"
+#   can never become "approved from now on" (law 17) — not because an ask is
+#   unreachable.
+#   ❌ CORRECTION 2026-08-28 (HOWARD walls review 001, F2 · law 4): this header
+#   used to claim that `allow: ["Bash"]` "OUTRANKS every ask — from rules AND from
+#   hooks (measured twice, 5 Aug 2026)". The harness's current documentation says
+#   the opposite: rules evaluate deny → ask → allow, an `ask` prompts even when a
+#   broader `allow` matches, and a hook's `allow` never bypasses an `ask`. The
+#   5 Aug measurement was most likely confounded by an UNTRUSTED FOLDER (project
+#   allow rules are held until the trust dialog is accepted, which makes an ask
+#   look as if it lost). The retracted claim is no longer a reason for anything
+#   here; re-measure in a trusted folder, dated, before restating any precedence
+#   fact. The old deny text "nothing can prompt while every command is allowed"
+#   is retracted with it.
 #
 # THE BARE-PUSH HOLE (found live, 5 Aug — the most dangerous bug in this gate):
 #   `git push` with no refspec targets the CURRENT branch's upstream. The branch
@@ -302,8 +315,8 @@ def scan(text, depth, parents=()):
         out("deny", "sudo is hard-denied by charter law 17.")
     if REMOTE.search(text) or WRAPPED.search(text):
         out("deny",
-            "REMOTE SHELL REFUSED — law 17: entering another host is always asked for, "
-            "and nothing can prompt while every command is allowed. Command:\n  "
+            "REMOTE SHELL REFUSED — law 17: entering another host is the principal's "
+            "own act; this gate has no grant path for it. Command:\n  "
             + text.strip())
     masked = list(text)
     for m in SHELL_AT.finditer(text):
