@@ -91,6 +91,17 @@ that silently errored on every use.
   **Test it, don't assume:** run a command that is in neither list. If it runs
   without a prompt, `ask` is inert in that session, and anything you need gated must
   go in `deny` instead.
+  **❌ CORRECTION 2026-08-28 (Inspector General audit):** the 5 Aug "ask is inert"
+  measurement was most likely confounded by an **untrusted project folder** — until
+  the trust dialog is accepted, project `allow` rules and `additionalDirectories`
+  are held (inert) while `deny`/`ask`/hooks still apply. Current docs: rules
+  evaluate deny → ask → allow; an `ask` prompts even when a broader `allow` matches,
+  and a hook's `allow` never bypasses an `ask`. Consequences for installs: (1) the
+  installer must tell the operator to accept the trust dialog or the whole allow
+  tier is dead on arrival; (2) `ask` entries are LIVE prompt generators — keep only
+  those guarding a verb no hook covers; (3) redirect writes (`>`) are judged as
+  Edit operations — scratch dirs need an `Edit(...)` rule, narrowed to the harness's
+  own scratch root, never a world-writable /tmp. The one-shot token design stands.
 - **The one-shot grant — how to gate a push without a prompt.** Once you accept a
   blanket `Bash` allow (the only way to stop routine prompting), no `ask` can fire.
   Build the gate out of `deny` + a token instead, in a `PreToolUse` Bash hook:
