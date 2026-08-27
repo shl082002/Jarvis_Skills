@@ -14,6 +14,7 @@ from watchfiles import Change, awatch
 from beat import write_beat
 from dispatch import deploy_run, explain_run, read_dispatch, stop_run, write_principal_reply
 from gauntlet_flag import read_gauntlet, set_gauntlet
+from mode import write_mode
 from morning_open import read_morning, set_morning
 from project import project
 from room import room

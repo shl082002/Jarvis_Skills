@@ -243,10 +243,14 @@ case "$HARNESS" in
     mkdir -p "$TARGET/.claude/agents" "$TARGET/.claude/commands" "$TARGET/.claude/skills"
     cp "$KIT/agents/"*.md "$TARGET/.claude/agents/"
     cp "$KIT/commands/"*.md "$TARGET/.claude/commands/"
+    # Whole skill dir, not just SKILL.md — skills cite siblings relatively
+    # (`references/*.md`, `EXPERIENCE.md`); copying the one file leaves the
+    # Claude projection with dangling pointers.
     for d in "$KIT/skills/"*/; do
       name="$(basename "$d")"
+      rm -rf "$TARGET/.claude/skills/$name"
       mkdir -p "$TARGET/.claude/skills/$name"
-      cp "$d/SKILL.md" "$TARGET/.claude/skills/$name/SKILL.md"
+      cp -R "$d." "$TARGET/.claude/skills/$name/"
     done
     mkdir -p "$TARGET/.claude/hooks"
     cp "$KIT/hooks/"*.sh "$TARGET/.claude/hooks/"
