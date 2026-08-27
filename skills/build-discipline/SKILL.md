@@ -79,3 +79,10 @@ principal calls it green. Nobody (the assistant included) hand-patches an owned
 slice; findings route back to the owner as input. Origin: flagship chronicle
 2026-08-10, ratified into the kit by Session 1.
 *Why: split ownership dissolves accountability exactly when a slice is weakest.*
+
+### Amendment 2026-08-27 — verified may proceed (supersedes the per-slice green)
+
+Green is earned, not requested: an independent verifier's PASS at the required
+rung IS the green light. The verified slice may deploy locally, stack, and
+continue without the principal. Still the principal's alone: merging any branch
+(consolidation on his ask) and every push (law 17). Outcomes go to the digest.
