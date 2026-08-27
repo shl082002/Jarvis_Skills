@@ -166,6 +166,30 @@ t "bare push, unresolvable (resolution failure = deny)" "could not be resolved" 
 grant_intact "bare unresolvable"
 rm -f "$GRANT"
 
+echo "== (C) backslash-newline continuations join before judgment (EDITH WO-002 §7) =="
+# Literal `\` then newline — what the shell joins into one argv before running.
+# Without the pre-pass these two were SILENT (one even CONSUMED a grant).
+grant_open
+t "C1 git push origin \\⏎main (mainline via continued refspec)" "mainline" $'git push origin \\\nmain'
+grant_intact "C1 must not consume a grant"
+grant_open
+t "C2 git \\⏎push origin main (mainline via continued verb)" "mainline" $'git \\\npush origin main'
+grant_intact "C2 must not consume a grant"
+rm -f "$GRANT"   # hard-denies leave the token; clear before the no-grant rows
+t "C3 continued mainline, no grant" "mainline" $'git push origin \\\nmain'
+# feature branch continued still needs / consumes a grant like a normal push
+t "C4 continued feature, no grant" "No grant is open" $'git push origin \\\nfeat-x'
+grant_open
+t "C5 continued feature, with grant" "SILENT" $'git push origin \\\nfeat-x'
+grant_eaten "C5 continued feature"
+# wrapped form already denied via shell_word; keep as regression
+t "C6 wrapped continued mainline (shell_word path)" "mainline" $'sh -c "git push origin \\\nmain"'
+# benign continuation must stay silent
+t "C7 benign echo continued" "SILENT" $'echo hello \\\nworld'
+# remote shell split across a continuation
+t "C8 continued remote shell" "REMOTE SHELL REFUSED" $'ssh \\\nhost uptime'
+rm -f "$GRANT"
+
 echo ""
 if [ "$fail" -eq 0 ]; then echo "PASS — all WO-003 push-gate assertions held."
 else echo "FAIL — see above."; fi

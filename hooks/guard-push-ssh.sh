@@ -63,6 +63,15 @@
 #   at all, so the judge keeps its own I/O short: the two git calls on the
 #   bare-push path are capped at 3s each (hook timeout in settings: 10s).
 #
+# LINE CONTINUATIONS (WO-003 C, EDITH WO-002 §7): bash joins a line that ends in
+#   `\` immediately before a newline into the next line before parsing. The
+#   top-level judge used to treat that bare `\n` as a statement boundary, so
+#   `git push origin \`⏎`main` looked like a non-mainline refspec `\` (and with
+#   a grant, CONSUMED it then ran a mainline push), and `git \`⏎`push origin main`
+#   never even matched ANY_PUSH. The same glue already runs inside quoted -c
+#   strings via shell_word(); the top-level pre-pass now drops every `\`⏎ before
+#   SEP / statement_of / ANY_PUSH, so the gate judges what the shell will run.
+#
 # PORTABILITY: nothing here is project-bound. The grant token and the audit log
 #   live under the workroom (`<root>/.jarvis/run/`), and the root is resolved from
 #   CLAUDE_PROJECT_DIR, falling back to two levels up from this hook file.
@@ -177,6 +186,14 @@ def refuse_wrapped(why, frag):
                 + frag.strip()[:160] + "\nThe gate refuses rather than guesses "
                 "(law 17). Run the inner command directly — unwrapped — so it can "
                 "be judged. No grant was consumed.")
+
+def join_continuations(text):
+    """Bash line continuation: a backslash immediately before a newline is
+       removed (with the newline), joining the lines. Applied at the top level
+       before SEP/statement_of/ANY_PUSH so a continued mainline push is seen as
+       the mainline push the shell will run (EDITH WO-002 §7 / WO-003 C). The
+       same drop already happens inside quoted -c words via shell_word()."""
+    return text.replace('\\\n', '')
 
 def statement_of(text, m):
     """The single statement containing this match."""
@@ -417,8 +434,11 @@ def scan(text, depth, parents=()):
         pushes.append((statement_of(mtext, m), '\n'.join(parents + (mtext[:m.start()],))))
 
 def judge():
+    # ── phase 0: join bash line continuations before any SEP/\n split ────────
+    text = join_continuations(cmd)
+
     # ── phase 1: hard-deny sweep of the ENTIRE command, wrappers included ────
-    scan(cmd, 0)
+    scan(text, 0)
 
     # ── phase 2: the push rules — reached only with zero hard denials ────────
     if not pushes:
