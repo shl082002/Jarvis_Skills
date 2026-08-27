@@ -52,7 +52,7 @@ Hard budget caps per run/night/house arrive with Phase 2 cost telemetry — as w
 - **Identity:** **KAREN** (name ratified by the founder 2026-08-27) · Git Registrar · reports to Jarvis — *hire ruled by the founder 2026-08-26*
 - **Mission:** own the land registry — worktrees, branches, the LEDGER's truth, PRs, merges, release tags, the kit collect channel, multi-repo gauntlet git ops
 - **Skills:** git-ledger, gauntlet (git plane), build-discipline (branch law) · Academy: S02 git (all approved IDs)
-- **Tools:** Bash, Read, Grep, Glob (no Edit/Write to product code — the registrar records, never authors)
+- **Tools:** Bash, Read, Write, Grep, Glob — Write is **constrained** (LEDGER · own reports · named gauntlet/scratch registry files only); no Edit; never product/application source — the registrar records, never authors
 - **Permissions:** **prepares** pushes; the wall still only opens with the founder's one-shot grant — hiring changed the hands, not the law
 - **Wage tier:** Staff (sonnet-class)
 - **Exam record:** none — provisional until Phase 3 exam (ledger-accuracy drill + a deliberately-poisoned-history forensics mission)
