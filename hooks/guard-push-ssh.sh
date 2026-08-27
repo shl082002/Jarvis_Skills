@@ -264,8 +264,12 @@ def classify_gh(seg):
         method, path = gh_api_method_path(rest[1:])
         if method not in GH_MUT_METHODS:
             return None                     # default GET / explicit read
-        if method == 'DELETE' and path and GH_REPO_API_PATH.match(path):
-            return 'hard'                   # destroy-class via REST
+        if method == 'DELETE' and path:
+            # gh accepts /repos/...; strip one leading slash so destroy-class
+            # matches (EDITH F-A2). Trailing slash already covered by regex.
+            norm = path[1:] if path.startswith('/') else path
+            if GH_REPO_API_PATH.match(norm):
+                return 'hard'               # destroy-class via REST
         return 'gate'
     return None
 

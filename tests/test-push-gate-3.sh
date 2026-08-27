@@ -232,6 +232,14 @@ grant_open
 t "G16 gh api -X DELETE repos/o/r (destroy-class)" "repo delete" "gh api -X DELETE repos/o/r"
 grant_intact "G16 api DELETE repo root"
 rm -f "$GRANT"
+# EDITH F-A2: leading-slash API path must still be destroy-class (never grant-clear)
+grant_open
+t "G16b gh api -X DELETE /repos/o/r (leading slash, with grant)" "repo delete" \
+  "gh api -X DELETE /repos/o/r"
+grant_intact "G16b leading-slash destroy must not consume"
+rm -f "$GRANT"
+t "G16c gh api -X DELETE /repos/o/r (leading slash, no grant)" "repo delete" \
+  "gh api -X DELETE /repos/o/r"
 t "G17 gh api -X DELETE repos/o/r/issues/1 (gated, not destroy)" "No grant is open" \
   "gh api -X DELETE repos/o/r/issues/1"
 grant_open
