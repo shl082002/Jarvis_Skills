@@ -72,6 +72,20 @@
 #   strings via shell_word(); the top-level pre-pass now drops every `\`⏎ before
 #   SEP / statement_of / ANY_PUSH, so the gate judges what the shell will run.
 #
+# GITHUB CLI (WO-003 G, HOWARD F10 / item C): mutating `gh` must not be a silent
+#   hole beside the push gate. Same scan()/shell_word path as wrapped pushes —
+#   no parallel parser. Classes:
+#     · HARD-DENY (grant never clears): `gh repo delete …`, and `gh api` with
+#       method DELETE whose path is exactly `repos/<owner>/<repo>` (destroy-class,
+#       same act as `gh repo delete`).
+#     · GRANT-GATED (same PUSH_GRANT token, consume-once, TTL, push-log):
+#       `gh pr merge …`, any `gh release …`, and other mutating `gh api` methods
+#       (`-X`/`--method` POST|PUT|PATCH|DELETE that are not the destroy-class
+#       above). Default `gh api` (GET) and read-only verbs (`gh pr view`,
+#       `gh repo view`, …) stay SILENT.
+#     · One grant = one gated action: N pushes and/or gated gh mutations in one
+#       command → MULTIPLE refusal, grant intact (extends the multi-push rule).
+#
 # PORTABILITY: nothing here is project-bound. The grant token and the audit log
 #   live under the workroom (`<root>/.jarvis/run/`), and the root is resolved from
 #   CLAUDE_PROJECT_DIR, falling back to two levels up from this hook file.
@@ -171,14 +185,28 @@ EXPAND   = re.compile(r'[$`]')
 # A gated word anywhere in a wrapped string (no separator anchoring — the text
 # may be a glued fragment). Run-time composition is refused ONLY when one of
 # these is present; `eval "$(brew shellenv)"` and friends must stay silent.
+# gh: destroy + grant-gated families (merge/release/api) — read-only gh stays out.
 TOKEN    = re.compile(r'(?<![\w-])' + GITPUSH + r'(?![\w-])'
-                      r'|(?<![\w./-])(?:ssh|scp|sftp|rsync|sudo)(?![\w-])')
+                      r'|(?<![\w./-])(?:ssh|scp|sftp|rsync|sudo)(?![\w-])'
+                      r'|(?<![\w-])gh\s+(?:repo\s+delete|pr\s+merge|release|api)(?![\w-])')
 CFLAG    = re.compile(r'^-[A-Za-z]*c[A-Za-z]*$')   # short-option cluster carrying -c
 MAXDEPTH = 5
 ANSI     = {'n': '\n', 't': '\t', 'r': '\r', 'a': '\a', 'b': '\b', 'f': '\f', 'v': '\v',
             'e': '\x1b', 'E': '\x1b', '\\': '\\', "'": "'", '"': '"', '?': '?', '0': '\0'}
 
+# GitHub CLI (WO-003 G) — SEP-anchored `gh` at a command position.
+GH_AT           = re.compile(SEP + r'gh(?=\s|$)')
+GH_MUT_METHODS  = frozenset({'POST', 'PUT', 'PATCH', 'DELETE'})
+GH_API_VALUED   = frozenset({
+    '-X', '--method', '-F', '-f', '-H', '--header', '--hostname',
+    '-q', '--jq', '-t', '--template', '--cache', '--input',
+    '-R', '--raw-field', '--field',
+})
+# Destroy-class via REST: DELETE repos/<owner>/<repo> (no further path).
+GH_REPO_API_PATH = re.compile(r'^repos/[^/]+/[^/]+/?$')
+
 pushes = []          # (statement, context_text) for every push found at any depth
+gh_gated = []        # statement texts for grant-gated gh mutations
 
 def refuse_wrapped(why, frag):
     out("deny", "WRAPPED COMMAND REFUSED — a shell/eval wrapper carries a command "
@@ -186,6 +214,60 @@ def refuse_wrapped(why, frag):
                 + frag.strip()[:160] + "\nThe gate refuses rather than guesses "
                 "(law 17). Run the inner command directly — unwrapped — so it can "
                 "be judged. No grant was consumed.")
+
+def deny_gh_repo_delete(seg):
+    out("deny",
+        "GITHUB REPO DELETE REFUSED — `gh repo delete` (and destroy-class "
+        "`gh api` DELETE of repos/<owner>/<repo>) is hard-denied. A push grant "
+        "does NOT clear this. The principal deletes repositories by hand, "
+        "outside this gate. Command:\n  " + seg.strip()[:200])
+
+def gh_api_method_path(api_args):
+    """Parse `gh api` argv after the `api` token → (METHOD, path_or_None)."""
+    method, path, i = 'GET', None, 0
+    while i < len(api_args):
+        t = api_args[i]
+        if t in ('-X', '--method') and i + 1 < len(api_args):
+            method = api_args[i + 1].upper(); i += 2; continue
+        if t.startswith('--method='):
+            method = t.split('=', 1)[1].upper(); i += 1; continue
+        if t.startswith('-X') and len(t) > 2:
+            method = t[2:].upper(); i += 1; continue
+        if t.startswith('-') and t != '-':
+            if '=' in t:
+                i += 1; continue
+            if t in GH_API_VALUED and i + 1 < len(api_args) and not api_args[i + 1].startswith('-'):
+                i += 2; continue
+            i += 1; continue
+        path = t
+        break
+    return method, path
+
+def classify_gh(seg):
+    """'hard' (destroy), 'gate' (needs PUSH_GRANT), or None (read-only / other)."""
+    try:
+        toks = shlex.split(seg)
+    except Exception:
+        toks = seg.split()
+    if 'gh' not in toks:
+        return None
+    rest = toks[toks.index('gh') + 1:]
+    if not rest:
+        return None
+    if len(rest) >= 2 and rest[0] == 'repo' and rest[1] == 'delete':
+        return 'hard'
+    if len(rest) >= 2 and rest[0] == 'pr' and rest[1] == 'merge':
+        return 'gate'
+    if rest[0] == 'release':
+        return 'gate'                       # whole family — create/upload/delete/…
+    if rest[0] == 'api':
+        method, path = gh_api_method_path(rest[1:])
+        if method not in GH_MUT_METHODS:
+            return None                     # default GET / explicit read
+        if method == 'DELETE' and path and GH_REPO_API_PATH.match(path):
+            return 'hard'                   # destroy-class via REST
+        return 'gate'
+    return None
 
 def join_continuations(text):
     """Bash line continuation: a backslash immediately before a newline is
@@ -390,8 +472,9 @@ def scan(text, depth, parents=()):
         if kind == 'refuse':
             refuse_wrapped(inner, text[m.start():hi])
         if EXPAND.search(inner) and TOKEN.search(inner):
-            refuse_wrapped("its command string names a push or remote shell but is "
-                           "composed only at run time ($-expansion or backticks)",
+            refuse_wrapped("its command string names a push, remote shell, or gated "
+                           "gh mutation but is composed only at run time "
+                           "($-expansion or backticks)",
                            text[m.start():hi])
         for k in range(lo, hi):
             masked[k] = ' '
@@ -418,7 +501,8 @@ def scan(text, depth, parents=()):
             refuse_wrapped("an unterminated quote after eval", rest)
         if EXPAND.search(rest):
             if TOKEN.search(rest):
-                refuse_wrapped("eval of a push or remote shell composed only at run time", rest)
+                refuse_wrapped("eval of a push, remote shell, or gated gh mutation "
+                               "composed only at run time", rest)
             continue                # run-time text naming nothing gated: benign
         try:
             inner = ' '.join(shlex.split(rest))
@@ -432,6 +516,45 @@ def scan(text, depth, parents=()):
         # context = every enclosing text up to the wrapper, then this text up
         # to the push: a `cd` AFTER the push never decides where it runs.
         pushes.append((statement_of(mtext, m), '\n'.join(parents + (mtext[:m.start()],))))
+    for m in GH_AT.finditer(mtext):
+        seg = statement_of(mtext, m)
+        kind = classify_gh(seg)
+        if kind == 'hard':
+            deny_gh_repo_delete(seg)
+        if kind == 'gate':
+            gh_gated.append(seg)
+
+def consume_grant_or_deny():
+    """Shared one-shot grant path for a single push OR a single gated gh action.
+       Consumes the token on sight (expired or not); logs only when still fresh."""
+    if os.path.exists(GRANT):
+        age = time.time() - os.path.getmtime(GRANT)
+        try:
+            reason = open(GRANT).read().strip() or "(no reason recorded)"
+        except Exception:
+            reason = "(unreadable)"
+        os.remove(GRANT)                       # CONSUMED — one action, one grant
+        if age <= TTL:
+            try:
+                os.makedirs(os.path.dirname(PUSHLOG), exist_ok=True)
+                with open(PUSHLOG, "a") as f:
+                    f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} | GRANTED ({int(age)}s old) "
+                            f"| {reason} | {' '.join(cmd.split())[:300]}\n")
+            except Exception:
+                pass
+            allow()                            # granted: the wrapper stays silent
+        out("deny", f"PUSH REFUSED — the grant was {int(age//60)}m old and grants expire "
+                    f"after {TTL//60}m. It has been cleared. Ask the principal again.")
+
+    out("deny",
+        "PUSH REFUSED — law 3 / law 17: the principal authorises each push or "
+        "mutating GitHub CLI action freshly, via a one-shot grant.\n"
+        "No grant is open. If the principal has JUST asked for this action, open a "
+        "one-shot grant and retry:\n"
+        f"  {CLI} push-ok \"<what is being done and why>\"\n"
+        "The grant covers ONE gated action (one push, or one mutating gh), expires "
+        "in 10 minutes, and is consumed on use. Mainline, force-pushes, and "
+        "`gh repo delete` / destroy-class `gh api` DELETE are refused even with a grant.")
 
 def judge():
     # ── phase 0: join bash line continuations before any SEP/\n split ────────
@@ -440,18 +563,23 @@ def judge():
     # ── phase 1: hard-deny sweep of the ENTIRE command, wrappers included ────
     scan(text, 0)
 
-    # ── phase 2: the push rules — reached only with zero hard denials ────────
-    if not pushes:
+    # ── phase 2: grant-gated actions — reached only with zero hard denials ───
+    n_gated = len(pushes) + len(gh_gated)
+    if n_gated == 0:
         return
-    # (the block below keeps its WO-001/WO-002 bytes; it is now the body of
-    #  judge(), so any exception it raises becomes a deny instead of a crash)
-    # one grant = one push: a command carrying N pushes must not consume one
-    # grant and run all N. Counted and refused BEFORE any grant is touched.
-    if len(pushes) > 1:
-        out("deny", f"MULTIPLE PUSHES REFUSED — this command contains {len(pushes)} push "
-                    "invocations, and one grant covers one push — split the commands "
-                    "and run each push separately, each against its own fresh grant. "
-                    "No grant was consumed.")
+    # one grant = one gated action: N pushes and/or gated gh mutations must not
+    # consume one grant and run all N. Counted and refused BEFORE any grant touch.
+    if n_gated > 1:
+        out("deny", f"MULTIPLE PUSHES REFUSED — this command contains {n_gated} grant-gated "
+                    "actions (git push and/or mutating gh), and one grant covers one push "
+                    "(or one mutating gh action) — split the commands and run each "
+                    "separately, each against its own fresh grant. No grant was consumed.")
+
+    # Single gated gh mutation (no push): same token, same consume, same log.
+    if not pushes:
+        consume_grant_or_deny()
+        return
+
     seg, ctx = pushes[0]
 
     # ── hard denials that no grant can clear ──────────────────────────────────
@@ -488,32 +616,7 @@ def judge():
                 ". A push grant does NOT clear this. Push a feature branch instead.")
 
     # ── the one-shot grant ────────────────────────────────────────────────────
-    if os.path.exists(GRANT):
-        age = time.time() - os.path.getmtime(GRANT)
-        try:
-            reason = open(GRANT).read().strip() or "(no reason recorded)"
-        except Exception:
-            reason = "(unreadable)"
-        os.remove(GRANT)                       # CONSUMED — one push, one grant
-        if age <= TTL:
-            try:
-                os.makedirs(os.path.dirname(PUSHLOG), exist_ok=True)
-                with open(PUSHLOG, "a") as f:
-                    f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} | GRANTED ({int(age)}s old) "
-                            f"| {reason} | {' '.join(cmd.split())[:300]}\n")
-            except Exception:
-                pass
-            allow()                            # granted: the wrapper stays silent
-        out("deny", f"PUSH REFUSED — the grant was {int(age//60)}m old and grants expire "
-                    f"after {TTL//60}m. It has been cleared. Ask the principal again.")
-
-    out("deny",
-        "PUSH REFUSED — law 3: the principal pushes, asked freshly every single time.\n"
-        "No grant is open. If the principal has JUST asked for this push, open a "
-        "one-shot grant and retry:\n"
-        f"  {CLI} push-ok \"<what is being pushed and why>\"\n"
-        "The grant covers ONE push, expires in 10 minutes, and is consumed on use. "
-        "Mainline and force-pushes are refused even with a grant.")
+    consume_grant_or_deny()
 
 # Any exception the judge raises is a DENY, never a crash the harness would
 # treat as "non-blocking, proceed" (HOWARD F3). SystemExit from out()/allow()

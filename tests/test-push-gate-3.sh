@@ -190,6 +190,72 @@ t "C7 benign echo continued" "SILENT" $'echo hello \\\nworld'
 t "C8 continued remote shell" "REMOTE SHELL REFUSED" $'ssh \\\nhost uptime'
 rm -f "$GRANT"
 
+echo "== (G) GitHub CLI mutations — hard-deny destroy, grant-gate the rest (HOWARD F10) =="
+# Read-only stays silent; no network — the hook judges command text only.
+t "G1 gh pr view (read-only)"              "SILENT" "gh pr view 1"
+t "G2 gh pr list"                          "SILENT" "gh pr list"
+t "G3 gh repo view"                        "SILENT" "gh repo view owner/repo"
+t "G4 gh api GET (default)"                "SILENT" "gh api repos/o/r"
+t "G5 gh api explicit GET"                 "SILENT" "gh api -X GET repos/o/r"
+
+# Grant-gated: pr merge / release family
+t "G6 gh pr merge, no grant"               "No grant is open" "gh pr merge 1"
+grant_open
+: > "$PUSHLOG"
+t "G7 gh pr merge, with grant"             "SILENT" "gh pr merge 1"
+grant_eaten "G7 gh pr merge"
+if grep -q "GRANTED" "$PUSHLOG" 2>/dev/null && grep -q "gh pr merge" "$PUSHLOG" 2>/dev/null
+then echo "  ok   G7 push-log records gh pr merge: $(tail -n1 "$PUSHLOG")"
+else echo "  FAIL G7 push-log missing gh grant line: $(cat "$PUSHLOG" 2>/dev/null)"; fail=1; fi
+t "G8 gh release create, no grant"         "No grant is open" "gh release create v0"
+t "G9 gh release upload, no grant"         "No grant is open" "gh release upload v0 ./a"
+
+# Hard-deny: repo delete — grant never clears
+grant_open
+t "G10 gh repo delete, with grant"         "repo delete" "gh repo delete owner/repo"
+grant_intact "G10 destroy-class must not consume"
+rm -f "$GRANT"
+t "G11 gh repo delete, no grant"           "repo delete" "gh repo delete owner/repo"
+t "G12 wrapped gh repo delete"             "repo delete" "sh -c 'gh repo delete o/r'"
+grant_open
+t "G13 eval gh repo delete"                "repo delete" 'eval "gh repo delete o/r"'
+grant_intact "G13 eval destroy"
+rm -f "$GRANT"
+
+# gh api by method (HOWARD F10)
+t "G14 gh api -X POST, no grant"           "No grant is open" "gh api -X POST repos/o/r/issues -f title=t"
+grant_open
+t "G15 gh api --method PATCH, with grant"  "SILENT" "gh api --method PATCH repos/o/r -f name=n"
+grant_eaten "G15 gh api PATCH"
+# Destroy-class: DELETE of repos/<owner>/<repo> is hard-denied (same as gh repo delete)
+grant_open
+t "G16 gh api -X DELETE repos/o/r (destroy-class)" "repo delete" "gh api -X DELETE repos/o/r"
+grant_intact "G16 api DELETE repo root"
+rm -f "$GRANT"
+t "G17 gh api -X DELETE repos/o/r/issues/1 (gated, not destroy)" "No grant is open" \
+  "gh api -X DELETE repos/o/r/issues/1"
+grant_open
+t "G18 gh api DELETE issue, with grant"    "SILENT" "gh api -X DELETE repos/o/r/issues/1"
+grant_eaten "G18 gated api DELETE"
+
+# One grant = one gated action (push + gh, or two gh)
+grant_open
+t "G19 multi: gh pr merge && git push"     "MULTIPLE PUSHES REFUSED" \
+  "gh pr merge 1 && git push origin feat-x"
+grant_intact "G19 multi push+gh"
+grant_open
+t "G20 multi: two gh mutations"            "MULTIPLE PUSHES REFUSED" \
+  "gh pr merge 1 && gh release create v0"
+grant_intact "G20 multi two gh"
+rm -f "$GRANT"
+
+# Regression: (F)/(C) still hold after (G)
+t "G21 regress benign"                     "SILENT" "ls -la"
+t "G22 regress push no grant"              "No grant is open" "git push origin feat-x"
+grant_open
+t "G23 regress continued mainline"         "mainline" $'git push origin \\\nmain'
+grant_intact "G23 continued mainline"
+
 echo ""
 if [ "$fail" -eq 0 ]; then echo "PASS — all WO-003 push-gate assertions held."
 else echo "FAIL — see above."; fi
