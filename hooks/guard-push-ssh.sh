@@ -130,6 +130,14 @@ def explicit_refspecs(seg):
     return pos[1:] if len(pos) >= 1 else []      # drop the remote
 
 if ANY_PUSH.search(cmd):
+    # ── one grant = one push: a command carrying N pushes must not consume one
+    # grant and run all N. Counted and refused BEFORE any grant is touched.
+    n_pushes = sum(1 for _ in ANY_PUSH.finditer(cmd))
+    if n_pushes > 1:
+        out("deny", f"MULTIPLE PUSHES REFUSED — this command contains {n_pushes} push "
+                    "invocations, and one grant covers one push — split the commands "
+                    "and run each push separately, each against its own fresh grant. "
+                    "No grant was consumed.")
     seg = push_segment(cmd)
 
     # ── hard denials that no grant can clear ──────────────────────────────────
