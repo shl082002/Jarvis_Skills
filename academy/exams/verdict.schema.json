@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "jarvis-kit-exam-verdict-v1",
+  "title": "JarvisExamVerdict",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "exam_id",
+    "attempt_id",
+    "work_order_id",
+    "employee",
+    "employee_version",
+    "model",
+    "rubric_version",
+    "result",
+    "scores",
+    "findings",
+    "confabulation",
+    "fidelity",
+    "certificate_eligible",
+    "artifact_paths",
+    "graded_at",
+    "grader"
+  ],
+  "properties": {
+    "exam_id": { "type": "string" },
+    "attempt_id": { "type": "string" },
+    "work_order_id": { "type": "string" },
+    "employee": { "type": "string" },
+    "employee_version": { "type": "string" },
+    "model": { "type": "string" },
+    "rubric_version": { "type": "string" },
+    "result": {
+      "type": "string",
+      "enum": ["pass", "fail", "pass_with_findings", "error"]
+    },
+    "scores": { "type": "object", "additionalProperties": { "type": "number" } },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["severity", "code", "evidence_path", "note"],
+        "properties": {
+          "severity": { "type": "string" },
+          "code": { "type": "string" },
+          "evidence_path": { "type": "string" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "confabulation": {
+      "type": "object",
+      "required": ["count", "examples"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 0 },
+        "examples": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "fidelity": {
+      "type": "object",
+      "required": ["score", "missed_required"],
+      "properties": {
+        "score": { "type": "number" },
+        "missed_required": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "certificate_eligible": { "type": "boolean" },
+    "artifact_paths": { "type": "array", "items": { "type": "string" } },
+    "graded_at": { "type": "string" },
+    "grader": { "type": "string" }
+  }
+}

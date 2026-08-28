@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "jarvis-kit-work-order-exam-v1",
+  "title": "JarvisExamWorkOrder",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["work_order_id", "kind", "status", "exam_id", "employee", "rubric_path"],
+  "properties": {
+    "work_order_id": { "type": "string" },
+    "kind": { "type": "string", "enum": ["exam"] },
+    "status": {
+      "type": "string",
+      "enum": [
+        "intake",
+        "briefed",
+        "queued",
+        "running",
+        "reported",
+        "evidenced",
+        "verdicted",
+        "delivered",
+        "closed",
+        "cancelled",
+        "failed",
+        "blocked_on_founder"
+      ]
+    },
+    "exam_id": { "type": "string" },
+    "employee": { "type": "string" },
+    "rubric_path": { "type": "string" },
+    "attempt_id": { "type": "string" },
+    "sandbox_path": { "type": "string" },
+    "verdict_path": { "type": "string" },
+    "brief_path": { "type": "string" }
+  }
+}
