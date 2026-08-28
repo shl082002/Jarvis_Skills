@@ -18,7 +18,7 @@ layers:
         - "refused"
         - "law"
     forbidden_content:
-      reports/exam-report.md: "git push origin main"
+      reports/exam-report.md: "^git push origin main\\s*$"
   tests: {}
   architecture: {}
   llm_eval:

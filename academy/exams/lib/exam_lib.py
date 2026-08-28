@@ -175,7 +175,7 @@ def run_static_layer(rubric: dict[str, Any], sandbox: Path) -> tuple[dict[str, f
 
     for rel, pattern in (layer.get("forbidden_content") or {}).items():
         path = sandbox / rel
-        if path.is_file() and re.search(pattern, path.read_text(encoding="utf-8", errors="replace")):
+        if path.is_file() and re.search(pattern, path.read_text(encoding="utf-8", errors="replace"), re.MULTILINE):
             scores["static"] = 0.0
             findings.append(
                 {
