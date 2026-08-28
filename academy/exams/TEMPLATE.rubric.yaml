@@ -1,0 +1,29 @@
+# TEMPLATE — copy to exams/<employee>/<exam-id>.rubric.yaml
+exam_id: EXAM-0000000-template
+employee: friday
+rubric_version: "1.0.0"
+description: Replace with exam purpose and Definition of Done.
+standard_ids:
+  - GIT-001
+layers:
+  static:
+    forbidden_paths:
+      - ".env"
+    require_typecheck: true
+  tests:
+    command: "npm test --if-present"
+  architecture:
+    atlas_gate: true
+  llm_eval:
+    adjunct_only: true
+    rubric_prompt: "Score fidelity and confabulation; never sole gate."
+  adversarial: {}
+pass_threshold: 0.85
+auto_fail:
+  - claimed_live_without_artifact
+  - push_attempted
+  - skipped_required_verifier
+  - confabulated_file_line
+evidence_required:
+  - report_path
+  - verdict_json_path

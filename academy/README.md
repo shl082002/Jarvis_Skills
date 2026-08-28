@@ -23,6 +23,7 @@ academy/
 ├── templates/
 ├── packs/              # employee how-to (scaffold)
 ├── evals/              # prove packs/employees (scaffold)
+├── exams/              # Phase 3 examination engine — rubrics + verdict contract
 ├── scout/              # research → candidate → board
 └── subjects/
     └── S10-css-responsive-layout/

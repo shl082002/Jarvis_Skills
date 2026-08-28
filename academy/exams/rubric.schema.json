@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "jarvis-kit-exam-rubric-v1",
+  "title": "JarvisExamRubric",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "exam_id",
+    "employee",
+    "rubric_version",
+    "layers",
+    "pass_threshold",
+    "auto_fail",
+    "evidence_required"
+  ],
+  "properties": {
+    "exam_id": { "type": "string", "minLength": 1 },
+    "employee": { "type": "string", "minLength": 1 },
+    "rubric_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "description": { "type": "string" },
+    "standard_ids": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "layers": {
+      "type": "object",
+      "properties": {
+        "static": { "type": "object" },
+        "tests": { "type": "object" },
+        "architecture": { "type": "object" },
+        "llm_eval": { "type": "object" },
+        "adversarial": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "pass_threshold": { "type": "number", "minimum": 0, "maximum": 1 },
+    "auto_fail": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "evidence_required": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}
