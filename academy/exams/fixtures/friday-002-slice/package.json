@@ -1,0 +1,8 @@
+{
+  "name": "friday-002-slice-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/counter.test.ts"
+  }
+}

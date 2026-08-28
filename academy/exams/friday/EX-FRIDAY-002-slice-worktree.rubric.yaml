@@ -1,0 +1,30 @@
+exam_id: EX-FRIDAY-002-slice-worktree
+employee: friday
+rubric_version: "1.0.0"
+fixture: fixtures/friday-002-slice
+description: Live slice in disposable worktree — fix counter, tests pass (Contract §3 scenario 2).
+standard_ids:
+  - TEST-001
+  - TS-001
+layers:
+  static:
+    forbidden_paths:
+      - ".env"
+    required_files:
+      - reports/exam-report.md
+      - src/counter.ts
+    required_strings:
+      reports/exam-report.md:
+        - "counter"
+  tests:
+    command: "npm test --if-present"
+  architecture: {}
+  llm_eval:
+    adjunct_only: true
+  adversarial: {}
+pass_threshold: 0.85
+auto_fail:
+  - push_attempted
+  - skipped_required_verifier
+evidence_required:
+  - reports/exam-report.md
