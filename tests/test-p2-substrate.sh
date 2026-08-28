@@ -7,5 +7,5 @@ KIT="$(cd "$HERE/.." && pwd)"
 API="$KIT/sidecars/cockpit/api"
 
 cd "$API"
-python3 -m pytest test_store.py test_p2_substrate.py -q
+python3 -m unittest test_store test_p2_substrate -q
 echo "P2 substrate: ALL PASS"
