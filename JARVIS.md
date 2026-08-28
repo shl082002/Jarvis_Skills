@@ -237,6 +237,14 @@ any prompt — but its stated *reason* is retracted. Re-measure in a trusted fol
 and write the date beside the number. The hook header and the adapter doc carry
 the same claim and are corrected with this entry.
 
+**2026-08-28 — Certificate rule (Session 4 EX-1).**
+No employee may touch **client Product Truth / client worktrees / client houses**
+headless without a **valid personnel-file certificate** for `(employee, model, scope)`.
+Practice-house `kind=internal` drills may use lower scope tags; `kind=client` promote
+paths refuse until the certificate exists. Model change ⇒ re-exam (Wage Policy).
+Certificates are written only by the exam engine closeout — never hand-waved in chat.
+_Why: the exam engine is the dispatcher with training wheels; school before company._
+
 **2026-08-27 — Verified may proceed (the founder's "daring approach").**
 The per-slice green-light is retired. Verification is the gate, and verification is
 the company's own duty — never the founder's time. Standing order: build only in
