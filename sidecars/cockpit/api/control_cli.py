@@ -52,6 +52,7 @@ def main() -> None:
         return
 
     if cmd == "push-grant-consume":
+        # Same order as hooks/guard-push-ssh.sh: DB approval first, then file.
         from store import consume_approval
 
         row = consume_approval(wr, kind="pre_push")

@@ -89,6 +89,15 @@
 # PORTABILITY: nothing here is project-bound. The grant token and the audit log
 #   live under the workroom (`<root>/.jarvis/run/`), and the root is resolved from
 #   CLAUDE_PROJECT_DIR, falling back to two levels up from this hook file.
+#
+# GRANT CONSUME ORDER (P2 — approvals table + file token):
+#   1. Prefer control.db: call store.consume_approval(kind=pre_push) when the
+#      cockpit API is discoverable and a pending unexpired row exists.
+#   2. Then delete `.jarvis/run/PUSH_GRANT` (WO-002 live path / backward compat).
+#   DB-first avoids: file deleted → DB consume fails → approval row left pending
+#   while the push already ran. If DB consume still fails after we would have
+#   spent the file token, log loudly and do NOT re-open the push (fail closed).
+#   Missing store/API or no pending row is silent — file-only grants still work.
 
 set -u
 
@@ -528,15 +537,55 @@ def scan(text, depth, parents=()):
         if kind == 'gate':
             gh_gated.append(seg)
 
+def _store_api_dir():
+    """Locate sidecars/cockpit/api (installed kit or kit-as-ROOT). None if absent."""
+    for cand in (
+        os.path.join(ROOT, ".jarvis", "kit", "sidecars", "cockpit", "api"),
+        os.path.join(ROOT, "kit", "sidecars", "cockpit", "api"),
+        os.path.join(ROOT, "sidecars", "cockpit", "api"),
+    ):
+        if os.path.isfile(os.path.join(cand, "store.py")):
+            return cand
+    return None
+
+def _consume_db_pre_push():
+    """Best-effort: mark pending pre_push approval consumed via store.consume_approval.
+       Never raises — missing API/DB is the WO-002 file-only path. Loud log on failure."""
+    api = _store_api_dir()
+    if not api:
+        return None
+    wr = os.path.join(ROOT, ".jarvis")
+    try:
+        if api not in sys.path:
+            sys.path.insert(0, api)
+        from pathlib import Path
+        from store import consume_approval
+        return consume_approval(Path(wr), kind="pre_push")
+    except Exception as e:
+        msg = ("APPROVAL DB CONSUME FAILED — file token still governs; do not re-open "
+               "this push if the file was already spent. %s: %s"
+               % (type(e).__name__, str(e)[:160]))
+        print(msg, file=sys.stderr)
+        try:
+            os.makedirs(os.path.dirname(PUSHLOG), exist_ok=True)
+            with open(PUSHLOG, "a") as f:
+                f.write("%s | %s\n" % (time.strftime('%Y-%m-%d %H:%M:%S'), msg))
+        except Exception:
+            pass
+        return None
+
 def consume_grant_or_deny():
     """Shared one-shot grant path for a single push OR a single gated gh action.
-       Consumes the token on sight (expired or not); logs only when still fresh."""
+       Consumes the token on sight (expired or not); logs only when still fresh.
+       Order: control.db approval first (when available), then PUSH_GRANT file."""
     if os.path.exists(GRANT):
         age = time.time() - os.path.getmtime(GRANT)
         try:
             reason = open(GRANT).read().strip() or "(no reason recorded)"
         except Exception:
             reason = "(unreadable)"
+        # DB first (pending pre_push → status=consumed), then file — see header.
+        _consume_db_pre_push()
         os.remove(GRANT)                       # CONSUMED — one action, one grant
         if age <= TTL:
             try:

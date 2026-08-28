@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -11,7 +14,7 @@ from brain import recall, reindex
 from dispatch import deploy_run, read_dispatch, write_dispatch
 from dispatch_queue import consume_dispatch, list_dispatches
 from janitor import tick
-from store import consume_approval, open_approval, pending_approval
+from store import connect, consume_approval, open_approval, pending_approval
 from tracker_sync import export_tracker, tracker_is_stale
 from work_orders import claim_work_order, create_work_order, get_work_order, reap_expired_leases
 
@@ -48,7 +51,6 @@ class P2SubstrateTests(unittest.TestCase):
 
     def test_lease_reap(self) -> None:
         wo = create_work_order(self.wr, kind="internal", status="running", work_order_id="WO-R")
-        from store import connect, now_iso
 
         past = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
         conn = connect(self.wr)
@@ -71,6 +73,59 @@ class P2SubstrateTests(unittest.TestCase):
         consumed = consume_approval(self.wr, kind="pre_push")
         self.assertEqual(consumed["status"], "consumed")
         self.assertIsNone(pending_approval(self.wr, kind="pre_push"))
+
+    def test_push_grant_db_then_file_consume(self) -> None:
+        """Simulates guard-push consume order: DB first, then PUSH_GRANT file."""
+        row = open_approval(self.wr, kind="pre_push", reason="push feat-x")
+        grant = self.wr / "run" / "PUSH_GRANT"
+        grant.parent.mkdir(parents=True, exist_ok=True)
+        grant.write_text("push feat-x\n", encoding="utf-8")
+        consumed = consume_approval(self.wr, kind="pre_push")
+        self.assertIsNotNone(consumed)
+        self.assertEqual(consumed["id"], row["id"])
+        self.assertEqual(consumed["status"], "consumed")
+        self.assertIsNotNone(consumed["consumed_at"])
+        grant.unlink()
+        self.assertFalse(grant.exists())
+        self.assertIsNone(pending_approval(self.wr, kind="pre_push"))
+
+    def test_hook_consume_marks_approval_consumed(self) -> None:
+        """Live hook path: granted push consumes control.db approval + file token."""
+        kit = Path(__file__).resolve().parents[3]
+        hook = kit / "hooks" / "guard-push-ssh.sh"
+        root = Path(tempfile.mkdtemp(prefix="push-grant-hook-"))
+        try:
+            wr = root / ".jarvis"
+            wr.mkdir(parents=True)
+            (wr / "kit").symlink_to(kit)
+            row = open_approval(wr, kind="pre_push", reason="hook dual consume")
+            grant = wr / "run" / "PUSH_GRANT"
+            grant.parent.mkdir(parents=True, exist_ok=True)
+            grant.write_text("hook dual consume\n", encoding="utf-8")
+            payload = json.dumps(
+                {"tool_input": {"command": "git push origin feat-x"}, "cwd": "/nonexistent"}
+            )
+            proc = subprocess.run(
+                ["bash", str(hook)],
+                input=payload,
+                capture_output=True,
+                text=True,
+                env={**os.environ, "CLAUDE_PROJECT_DIR": str(root)},
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
+            self.assertFalse(grant.exists(), msg="PUSH_GRANT file must be consumed")
+            self.assertIsNone(pending_approval(wr, kind="pre_push"))
+            conn = connect(wr)
+            try:
+                status = conn.execute(
+                    "SELECT status FROM approvals WHERE id = ?", (row["id"],)
+                ).fetchone()[0]
+            finally:
+                conn.close()
+            self.assertEqual(status, "consumed")
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
 
     def test_brain_recall(self) -> None:
         doc = self.wr / "memory-test.md"
