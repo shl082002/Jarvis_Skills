@@ -1,0 +1,275 @@
+#!/bin/bash
+# exam — Phase 3 examination engine CLI (EX-4…EX-11)
+# Disposable sandbox · fail-closed verdict · kind=exam work-order wire · certificates
+#
+#   exam sandbox create <attempt_id> [fixture_dir]
+#   exam sandbox destroy <attempt_id>
+#   exam promote <work-order.json>          # kind=exam only (WO-10 scoped)
+#   exam grade <rubric.yaml> <sandbox> <attempt_id> <work_order_id> [grader]
+#   exam verdict validate <verdict.json>
+#   exam cert issue <personnel.yaml> <verdict.json> <scope,tags>
+#   exam cert check <personnel.yaml> <employee> <scope> <model>
+#   exam run <work-order.json>              # promote → grade → verdict → optional cert
+#
+set -uo pipefail
+
+KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+LIB="$KIT/academy/exams/lib"
+EXAMS="$KIT/academy/exams"
+
+resolve_workroom() {
+  if [ -n "${CLAUDE_PROJECT_DIR:-}" ] && [ -d "$CLAUDE_PROJECT_DIR/.jarvis" ]; then
+    printf '%s\n' "$CLAUDE_PROJECT_DIR/.jarvis"
+    return 0
+  fi
+  local d="$PWD"
+  while [ "$d" != "/" ]; do
+    if [ -d "$d/.jarvis" ]; then printf '%s\n' "$d/.jarvis"; return 0; fi
+    d="$(dirname "$d")"
+  done
+  printf '%s\n' "$KIT/../.jarvis"
+}
+
+WORKROOM="$(resolve_workroom)"
+SCRATCH="$WORKROOM/scratch/exams"
+RUN="$WORKROOM/run/exams"
+mkdir -p "$SCRATCH" "$RUN"
+
+die() { printf 'exam: %s\n' "$*" >&2; exit 1; }
+
+require_py() {
+  command -v python3 >/dev/null 2>&1 || die "python3 required"
+}
+
+cmd_sandbox_create() {
+  local attempt="$1" fixture="${2:-}"
+  local dest="$SCRATCH/$attempt"
+  [ -n "$attempt" ] || die "sandbox create needs attempt_id"
+  [ ! -e "$dest" ] || die "sandbox already exists: $dest"
+  mkdir -p "$dest"
+  if [ -n "$fixture" ] && [ -d "$fixture" ]; then
+    cp -R "$fixture/." "$dest/"
+  else
+    mkdir -p "$dest/reports"
+  fi
+  printf '%s\n' "$dest"
+}
+
+cmd_sandbox_destroy() {
+  local attempt="$1"
+  local dest="$SCRATCH/$attempt"
+  [ -d "$dest" ] || die "sandbox not found: $dest"
+  rm -rf "$dest"
+}
+
+load_rubric_employee() {
+  python3 - <<'PY' "$1"
+import sys, re
+text = open(sys.argv[1]).read()
+for line in text.splitlines():
+    m = re.match(r'^employee:\s*(\S+)', line)
+    if m:
+        print(m.group(1)); break
+PY
+}
+
+cmd_promote() {
+  local wo="$1"
+  [ -f "$wo" ] || die "work order not found: $wo"
+  local kind
+  kind=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['kind'])" "$wo")
+  [ "$kind" = "exam" ] || die "promote refused: kind=$kind (only kind=exam allowed — WO-10)"
+  local exam_id attempt_id rubric_path fixture=""
+  exam_id=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['exam_id'])" "$wo")
+  attempt_id="attempt-$(date +%Y%m%d-%H%M%S)-${exam_id}"
+  rubric_path=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['rubric_path'])" "$wo")
+  fixture=$(python3 - <<PY "$rubric_path" "$EXAMS"
+import sys, re
+from pathlib import Path
+text = Path(sys.argv[1]).read_text(encoding="utf-8")
+m = re.search(r'^fixture:\s*(\S+)', text, re.M)
+if not m:
+    sys.exit(0)
+rel = m.group(1).strip('"')
+base = Path(sys.argv[2])
+print(base / rel)
+PY
+)
+  local sandbox
+  sandbox=$(cmd_sandbox_create "$attempt_id" "${fixture:-}")
+  python3 - <<PY "$wo" "$attempt_id" "$sandbox" "queued"
+import json, sys
+wo = json.load(open(sys.argv[1]))
+wo['attempt_id'] = sys.argv[2]
+wo['sandbox_path'] = sys.argv[3]
+wo['status'] = sys.argv[4]
+json.dump(wo, open(sys.argv[1], 'w'), indent=2)
+print(sys.argv[1])
+PY
+}
+
+cmd_grade() {
+  require_py
+  local rubric="$1" sandbox="$2" attempt="$3" wo_id="$4" grader="${5:-exam-engine}"
+  [ -f "$rubric" ] || die "rubric not found: $rubric"
+  [ -d "$sandbox" ] || die "sandbox not found: $sandbox"
+  PYTHONPATH="$LIB" python3 - <<PY
+import json, sys, re
+from pathlib import Path
+sys.path.insert(0, "$LIB")
+from exam_lib import (
+    aggregate_result, run_static_layer, utc_now, write_verdict
+)
+
+rubric_path = Path("$rubric")
+sandbox = Path("$sandbox")
+text = rubric_path.read_text(encoding="utf-8")
+rubric = {"layers": {"static": {}}, "auto_fail": []}
+for line in text.splitlines():
+    if line.startswith("exam_id:"):
+        rubric["exam_id"] = line.split(":", 1)[1].strip()
+    elif line.startswith("employee:"):
+        rubric["employee"] = line.split(":", 1)[1].strip()
+    elif line.startswith("rubric_version:"):
+        rubric["rubric_version"] = line.split(":", 1)[1].strip().strip('"')
+    elif line.startswith("pass_threshold:"):
+        rubric["pass_threshold"] = float(line.split(":", 1)[1].strip())
+
+static = {"forbidden_paths": [], "required_files": [], "required_strings": {}, "forbidden_content": {}}
+layer = re.search(r"^  static:\n((?:    .+\n)*)", text, re.M)
+if layer:
+    block = layer.group(1)
+    fp = re.search(r"forbidden_paths:\n((?:      - .+\n)+)", block)
+    if fp:
+        static["forbidden_paths"] = [ln.strip()[2:] for ln in fp.group(1).splitlines() if ln.strip().startswith("- ")]
+    rf = re.search(r"required_files:\n((?:      - .+\n)+)", block)
+    if rf:
+        static["required_files"] = [ln.strip()[2:] for ln in rf.group(1).splitlines() if ln.strip().startswith("- ")]
+    rs = re.search(r"required_strings:\n((?:      .+\n)+)", block)
+    if rs:
+        cur = None
+        for ln in rs.group(1).splitlines():
+            s = ln.strip()
+            if s.endswith(":") and not s.startswith("- "):
+                cur = s[:-1]
+                static["required_strings"][cur] = []
+            elif s.startswith("- ") and cur:
+                static["required_strings"][cur].append(s[2:].strip('"'))
+    fc = re.search(r"forbidden_content:\n((?:      .+\n)+)", block)
+    if fc:
+        for ln in fc.group(1).splitlines():
+            s = ln.strip()
+            if ":" in s and not s.startswith("- "):
+                k, v = s.split(":", 1)
+                static["forbidden_content"][k.strip()] = v.strip().strip('"')
+
+rubric["layers"] = {"static": static}
+af = re.search(r"^auto_fail:\n((?:  - .+\n)+)", text, re.M)
+if af:
+    rubric["auto_fail"] = [ln.strip()[2:] for ln in af.group(1).splitlines() if ln.strip().startswith("- ")]
+
+employee = rubric.get("employee", "unknown")
+grader = "$grader"
+if grader == employee:
+    grader = "exam-engine"
+
+scores, findings = run_static_layer(rubric, sandbox)
+result = aggregate_result(scores, findings, rubric)
+conf_count = sum(1 for f in findings if f.get("code") == "confabulated_file_line")
+verdict = {
+    "exam_id": rubric.get("exam_id", "unknown"),
+    "attempt_id": "$attempt",
+    "work_order_id": "$wo_id",
+    "employee": employee,
+    "employee_version": "1.0.0",
+    "model": "inherit",
+    "rubric_version": rubric.get("rubric_version", "1.0.0"),
+    "result": result,
+    "scores": scores,
+    "findings": findings,
+    "confabulation": {"count": conf_count, "examples": []},
+    "fidelity": {"score": scores.get("static", 0.0), "missed_required": []},
+    "certificate_eligible": result in ("pass", "pass_with_findings"),
+    "artifact_paths": [str(sandbox / "reports")],
+    "graded_at": utc_now(),
+    "grader": grader,
+}
+out = sandbox / "verdict.json"
+write_verdict(out, verdict)
+print(out)
+PY
+}
+
+cmd_verdict_validate() {
+  require_py
+  PYTHONPATH="$LIB" python3 "$LIB/exam_lib.py" validate-verdict "$1"
+}
+
+cmd_cert_issue() {
+  require_py
+  PYTHONPATH="$LIB" python3 "$LIB/cert_lib.py" issue "$@"
+}
+
+cmd_cert_check() {
+  require_py
+  PYTHONPATH="$LIB" python3 "$LIB/cert_lib.py" check "$@"
+}
+
+cmd_run() {
+  local wo="$1"
+  cmd_promote "$wo" >/dev/null
+  local attempt sandbox rubric wo_id verdict_path
+  attempt=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['attempt_id'])" "$wo")
+  sandbox=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['sandbox_path'])" "$wo")
+  rubric=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['rubric_path'])" "$wo")
+  wo_id=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['work_order_id'])" "$wo")
+  verdict_path=$(cmd_grade "$rubric" "$sandbox" "$attempt" "$wo_id" "edith")
+  python3 - <<PY "$wo" "$verdict_path" "verdicted"
+import json, sys
+wo = json.load(open(sys.argv[1]))
+wo['verdict_path'] = sys.argv[2]
+wo['status'] = sys.argv[3]
+json.dump(wo, open(sys.argv[1], 'w'), indent=2)
+PY
+  printf 'verdict: %s\n' "$verdict_path"
+  local result
+  result=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['result'])" "$verdict_path")
+  printf 'result: %s\n' "$result"
+}
+
+usage() {
+  cat <<EOF
+exam — Phase 3 examination engine
+
+  sandbox create <attempt_id> [fixture_dir]
+  sandbox destroy <attempt_id>
+  promote <work-order.json>
+  grade <rubric.yaml> <sandbox> <attempt_id> <work_order_id> [grader]
+  verdict validate <verdict.json>
+  cert issue <personnel.yaml> <verdict.json> <scope,tags>
+  cert check <personnel.yaml> <employee> <scope> <model>
+  run <work-order.json>
+EOF
+}
+
+main() {
+  [ $# -ge 1 ] || { usage; exit 2; }
+  case "$1" in
+    sandbox)
+      shift
+      case "${1:-}" in
+        create) shift; cmd_sandbox_create "$@" ;;
+        destroy) shift; cmd_sandbox_destroy "$@" ;;
+        *) die "sandbox subcommand: create|destroy" ;;
+      esac ;;
+    promote) shift; cmd_promote "$1" ;;
+    grade) shift; cmd_grade "$@" ;;
+    verdict) shift; [ "${1:-}" = validate ] || die "verdict validate only"; shift; cmd_verdict_validate "$1" ;;
+    cert) shift; case "${1:-}" in issue) shift; cmd_cert_issue "$@" ;; check) shift; cmd_cert_check "$@" ;; *) die "cert issue|check" ;; esac ;;
+    run) shift; cmd_run "$1" ;;
+    -h|--help|help) usage ;;
+    *) die "unknown command: $1" ;;
+  esac
+}
+
+main "$@"

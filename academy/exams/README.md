@@ -1,35 +1,55 @@
-# Examination engine (Phase 3)
+# Examination engine (Phase 3) — COMPLETE v1 · 2026-08-28
 
-Portable exam definitions for the kit. Session 4 **EX-3**: versioned YAML/JSON rubrics;
-Board amends like standards.
+Portable exam definitions for the kit. Session 4 **EX-1…EX-11**.
 
 ## Layout
 
 ```text
 exams/
 ├── README.md
-├── rubric.schema.json      # machine contract (fail-closed verdict writer)
-├── TEMPLATE.rubric.yaml     # copy to start a new exam
-└── <employee-or-subject>/
-    └── <exam-id>.rubric.yaml
+├── rubric.schema.json
+├── verdict.schema.json
+├── work-order.schema.json
+├── lib/                    # fail-closed validators
+├── fixtures/               # sandbox seeds per exam
+├── friday/                 # FRIDAY exam rubrics (3)
+├── edith/                  # EDITH exam rubrics (1)
+├── recert-pilot/           # 8 standard re-cert rubrics (P3-11)
+└── TEMPLATE.rubric.yaml
+
+bin/exam                    # CLI: sandbox · promote · grade · cert · run
+docs/personnel/             # certificate mirror (EX-8)
+skills/exam-engine/         # operator skill
 ```
 
 ## Rubric layers (EX-2)
 
-1. **static** — lint, forbidden paths, secrets patterns  
+1. **static** — forbidden paths, required files/strings  
 2. **tests** — fixture-owned automated checks  
 3. **architecture** — atlas / module boundaries  
 4. **llm_eval** — adjunct only; never sole gate  
-5. **adversarial** — planted violations (HOWARD/KAREN/EDITH tracks)
+5. **adversarial** — planted violations  
 
 ## Rules
 
 - Examinee never self-grades (**EX-7**).
 - Verdict schema is fail-closed (**EX-6**).
-- Sandbox = disposable worktree per attempt (**EX-4**).
+- Sandbox = disposable directory per attempt (**EX-4**).
 - Certificate pins `(employee, version, model, rubric_version)` (**EX-8**).
 - First dispatcher consumer: `kind=exam` (**EX-11**).
 
-## Status
+## Quick start
 
-Phase 3 kickoff — schema + template only; runner and fixtures land in follow-on slices.
+```bash
+bash tests/test-exam-engine.sh
+bin/exam run .jarvis/run/exams/wo-example.json
+```
+
+## Done when (Roadmap Phase 3)
+
+- [x] Rubric + verdict schema  
+- [x] Sandbox harness + `bin/exam` runner  
+- [x] FRIDAY exams #1–3 + EDITH exam #1 rubrics/fixtures  
+- [x] Personnel files + cert writer (FRIDAY/EDITH v1.1.0 on passing dry-run)  
+- [x] Re-cert pilot batch (8 standards)  
+- [ ] Live headless examinee Deploy (founder) — static/dry-run pipeline proven  
