@@ -116,6 +116,14 @@ def issue_from_verdict(personnel_path: Path, verdict_path: Path, scope_tags: lis
         print("certificate_eligible is false", file=sys.stderr)
         raise SystemExit(1)
 
+    vpath = str(verdict_path)
+    if "/tests/tmp/" in vpath or "tests/tmp/" in vpath:
+        print("refusing cert issue: verdict_path is ephemeral test scratch", file=sys.stderr)
+        raise SystemExit(1)
+    if not verdict_path.is_file():
+        print(f"verdict file missing: {verdict_path}", file=sys.stderr)
+        raise SystemExit(1)
+
     if personnel_path.is_file():
         data = parse_simple_yaml(personnel_path.read_text(encoding="utf-8"))
     else:
@@ -160,6 +168,10 @@ def check_cert(personnel_path: Path, employee: str, scope: str, model: str) -> i
             continue
         tags = _parse_tags(cert.get("scope_tags") or [])
         if scope in tags or scope == "*":
+            vpath = cert.get("verdict_path", "")
+            if vpath and not Path(vpath).is_file():
+                print(f"certificate verdict artifact missing: {vpath}", file=sys.stderr)
+                return 1
             print(json.dumps(cert, indent=2))
             return 0
     print(f"no valid certificate for scope={scope} model={model}", file=sys.stderr)

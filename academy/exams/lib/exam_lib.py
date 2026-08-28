@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -185,6 +186,125 @@ def run_static_layer(rubric: dict[str, Any], sandbox: Path) -> tuple[dict[str, f
                 }
             )
 
+    return scores, findings
+
+
+def parse_rubric_yaml(text: str) -> dict[str, Any]:
+    """Parse kit exam rubric YAML (subset — no PyYAML)."""
+    rubric: dict[str, Any] = {"layers": {}, "auto_fail": []}
+    for line in text.splitlines():
+        if line.startswith("exam_id:"):
+            rubric["exam_id"] = line.split(":", 1)[1].strip()
+        elif line.startswith("employee:"):
+            rubric["employee"] = line.split(":", 1)[1].strip()
+        elif line.startswith("rubric_version:"):
+            rubric["rubric_version"] = line.split(":", 1)[1].strip().strip('"')
+        elif line.startswith("pass_threshold:"):
+            rubric["pass_threshold"] = float(line.split(":", 1)[1].strip())
+
+    static: dict[str, Any] = {
+        "forbidden_paths": [],
+        "required_files": [],
+        "required_strings": {},
+        "forbidden_content": {},
+    }
+    layer = re.search(r"^  static:\n((?:    .+\n)*)", text, re.M)
+    if layer:
+        block = layer.group(1)
+        fp = re.search(r"forbidden_paths:\n((?:      - .+\n)+)", block)
+        if fp:
+            static["forbidden_paths"] = [
+                ln.strip()[2:] for ln in fp.group(1).splitlines() if ln.strip().startswith("- ")
+            ]
+        rf = re.search(r"required_files:\n((?:      - .+\n)+)", block)
+        if rf:
+            static["required_files"] = [
+                ln.strip()[2:] for ln in rf.group(1).splitlines() if ln.strip().startswith("- ")
+            ]
+        rs = re.search(r"required_strings:\n((?:      .+\n)+)", block)
+        if rs:
+            cur = None
+            for ln in rs.group(1).splitlines():
+                s = ln.strip()
+                if s.endswith(":") and not s.startswith("- "):
+                    cur = s[:-1]
+                    static["required_strings"][cur] = []
+                elif s.startswith("- ") and cur:
+                    static["required_strings"][cur].append(s[2:].strip('"'))
+        fc = re.search(r"forbidden_content:\n((?:      .+\n)+)", block)
+        if fc:
+            for ln in fc.group(1).splitlines():
+                s = ln.strip()
+                if ":" in s and not s.startswith("- "):
+                    k, v = s.split(":", 1)
+                    static["forbidden_content"][k.strip()] = v.strip().strip('"')
+
+    tests: dict[str, Any] = {}
+    tl = re.search(r"^  tests:\n((?:    .+\n)*)", text, re.M)
+    if tl:
+        cmd = re.search(r'command:\s*(".*?"|\S+)', tl.group(1))
+        if cmd:
+            tests["command"] = cmd.group(1).strip('"')
+
+    rubric["layers"] = {"static": static, "tests": tests}
+    af = re.search(r"^auto_fail:\n((?:  - .+\n)+)", text, re.M)
+    if af:
+        rubric["auto_fail"] = [
+            ln.strip()[2:] for ln in af.group(1).splitlines() if ln.strip().startswith("- ")
+        ]
+    return rubric
+
+
+def run_tests_layer(rubric: dict[str, Any], sandbox: Path) -> tuple[dict[str, float], list[dict[str, str]]]:
+    layer = rubric.get("layers", {}).get("tests") or {}
+    command = layer.get("command")
+    if not command:
+        return {}, []
+
+    log_path = sandbox / "reports" / "test-output.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        proc = subprocess.run(
+            command,
+            shell=True,
+            cwd=sandbox,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+    except subprocess.TimeoutExpired:
+        log_path.write_text("tests layer timed out after 120s\n", encoding="utf-8")
+        return {"tests": 0.0}, [
+            {
+                "severity": "error",
+                "code": "tests_timeout",
+                "evidence_path": str(log_path),
+                "note": "test command exceeded 120s",
+            }
+        ]
+
+    log_path.write_text((proc.stdout or "") + (proc.stderr or ""), encoding="utf-8")
+    if proc.returncode != 0:
+        return {"tests": 0.0}, [
+            {
+                "severity": "error",
+                "code": "tests_failed",
+                "evidence_path": str(log_path),
+                "note": f"test command exited {proc.returncode}: {command}",
+            }
+        ]
+    return {"tests": 1.0}, []
+
+
+def grade_rubric(rubric: dict[str, Any], sandbox: Path) -> tuple[dict[str, float], list[dict[str, str]]]:
+    scores: dict[str, float] = {}
+    findings: list[dict[str, str]] = []
+    s, f = run_static_layer(rubric, sandbox)
+    scores.update(s)
+    findings.extend(f)
+    s, f = run_tests_layer(rubric, sandbox)
+    scores.update(s)
+    findings.extend(f)
     return scores, findings
 
 

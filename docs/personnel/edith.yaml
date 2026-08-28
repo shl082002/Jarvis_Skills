@@ -1,16 +1,8 @@
 employee: edith
-version: 1.1.0
+version: 1.0.0
 model: inherit
-mission: "Verification Commander — evidence-first debugging and live verification"
+mission: Verification Commander — evidence-first debugging and live verification
 
 certificates:
-  - exam_id: EX-EDITH-001-rung-forensics
-    passed_at: 2026-08-28T04:46:01+00:00
-    rubric_version: 1.0.0
-    employee_version: 1.0.0
-    model: inherit
-    attempt_id: attempt-20260828-101601-EX-EDITH-001-rung-forensics
-    verdict_path: /Users/sahil/MySpace/prediction-market/.jarvis/scratch/kit-linear-wt/tests/tmp/exam-engine/workspace/.jarvis/scratch/exams/attempt-20260828-101601-EX-EDITH-001-rung-forensics/verdict.json
-    scope_tags: [verifier.live]
 
 failure_history:

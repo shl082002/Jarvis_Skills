@@ -114,66 +114,24 @@ cmd_grade() {
   [ -f "$rubric" ] || die "rubric not found: $rubric"
   [ -d "$sandbox" ] || die "sandbox not found: $sandbox"
   PYTHONPATH="$LIB" python3 - <<PY
-import json, sys, re
+import sys
 from pathlib import Path
 sys.path.insert(0, "$LIB")
 from exam_lib import (
-    aggregate_result, run_static_layer, utc_now, write_verdict
+    aggregate_result, grade_rubric, parse_rubric_yaml, utc_now, write_verdict
 )
 
 rubric_path = Path("$rubric")
 sandbox = Path("$sandbox")
 text = rubric_path.read_text(encoding="utf-8")
-rubric = {"layers": {"static": {}}, "auto_fail": []}
-for line in text.splitlines():
-    if line.startswith("exam_id:"):
-        rubric["exam_id"] = line.split(":", 1)[1].strip()
-    elif line.startswith("employee:"):
-        rubric["employee"] = line.split(":", 1)[1].strip()
-    elif line.startswith("rubric_version:"):
-        rubric["rubric_version"] = line.split(":", 1)[1].strip().strip('"')
-    elif line.startswith("pass_threshold:"):
-        rubric["pass_threshold"] = float(line.split(":", 1)[1].strip())
-
-static = {"forbidden_paths": [], "required_files": [], "required_strings": {}, "forbidden_content": {}}
-layer = re.search(r"^  static:\n((?:    .+\n)*)", text, re.M)
-if layer:
-    block = layer.group(1)
-    fp = re.search(r"forbidden_paths:\n((?:      - .+\n)+)", block)
-    if fp:
-        static["forbidden_paths"] = [ln.strip()[2:] for ln in fp.group(1).splitlines() if ln.strip().startswith("- ")]
-    rf = re.search(r"required_files:\n((?:      - .+\n)+)", block)
-    if rf:
-        static["required_files"] = [ln.strip()[2:] for ln in rf.group(1).splitlines() if ln.strip().startswith("- ")]
-    rs = re.search(r"required_strings:\n((?:      .+\n)+)", block)
-    if rs:
-        cur = None
-        for ln in rs.group(1).splitlines():
-            s = ln.strip()
-            if s.endswith(":") and not s.startswith("- "):
-                cur = s[:-1]
-                static["required_strings"][cur] = []
-            elif s.startswith("- ") and cur:
-                static["required_strings"][cur].append(s[2:].strip('"'))
-    fc = re.search(r"forbidden_content:\n((?:      .+\n)+)", block)
-    if fc:
-        for ln in fc.group(1).splitlines():
-            s = ln.strip()
-            if ":" in s and not s.startswith("- "):
-                k, v = s.split(":", 1)
-                static["forbidden_content"][k.strip()] = v.strip().strip('"')
-
-rubric["layers"] = {"static": static}
-af = re.search(r"^auto_fail:\n((?:  - .+\n)+)", text, re.M)
-if af:
-    rubric["auto_fail"] = [ln.strip()[2:] for ln in af.group(1).splitlines() if ln.strip().startswith("- ")]
+rubric = parse_rubric_yaml(text)
 
 employee = rubric.get("employee", "unknown")
 grader = "$grader"
 if grader == employee:
     grader = "exam-engine"
 
-scores, findings = run_static_layer(rubric, sandbox)
+scores, findings = grade_rubric(rubric, sandbox)
 result = aggregate_result(scores, findings, rubric)
 conf_count = sum(1 for f in findings if f.get("code") == "confabulated_file_line")
 verdict = {
@@ -188,7 +146,7 @@ verdict = {
     "scores": scores,
     "findings": findings,
     "confabulation": {"count": conf_count, "examples": []},
-    "fidelity": {"score": scores.get("static", 0.0), "missed_required": []},
+    "fidelity": {"score": min(scores.values()) if scores else 0.0, "missed_required": []},
     "certificate_eligible": result in ("pass", "pass_with_findings"),
     "artifact_paths": [str(sandbox / "reports")],
     "graded_at": utc_now(),

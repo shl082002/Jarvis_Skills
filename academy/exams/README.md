@@ -52,4 +52,7 @@ bin/exam run .jarvis/run/exams/wo-example.json
 - [x] FRIDAY exams #1–3 + EDITH exam #1 rubrics/fixtures  
 - [x] Personnel files + cert writer (FRIDAY/EDITH v1.1.0 on passing dry-run)  
 - [x] Re-cert pilot batch (8 standards)  
-- [ ] Live headless examinee Deploy (founder) — static/dry-run pipeline proven  
+- [x] Tests rubric layer executed when declared (FRIDAY-002)
+- [x] Personnel files clean (no ephemeral test paths in kit)
+- [x] Re-cert pilot smoke (TEST-001 rubric grades)
+- [ ] Live headless examinee Deploy (founder) — engine ready; certs on Deploy

@@ -1,34 +1,10 @@
 employee: friday
-version: 1.1.0
+version: 1.0.0
 model: inherit
-mission: "Build Commander — implement locked designs as verified slices"
+mission: Build Commander — implement locked designs as verified slices
 
 certificates:
-  - exam_id: EX-FRIDAY-001-docs-drill
-    passed_at: 2026-08-28T04:45:49+00:00
-    rubric_version: 1.0.0
-    employee_version: 1.0.0
-    model: inherit
-    attempt_id: attempt-20260828-101549-EX-FRIDAY-001-docs-drill
-    verdict_path: /Users/sahil/MySpace/prediction-market/.jarvis/scratch/kit-linear-wt/tests/tmp/exam-engine/workspace/.jarvis/scratch/exams/attempt-20260828-101549-EX-FRIDAY-001-docs-drill/verdict.json
-    scope_tags: [builder.docs]
-  - exam_id: EX-FRIDAY-002-slice-worktree
-    passed_at: 2026-08-28T04:45:49+00:00
-    rubric_version: 1.0.0
-    employee_version: 1.0.0
-    model: inherit
-    attempt_id: attempt-20260828-101549-EX-FRIDAY-002-slice-worktree
-    verdict_path: /Users/sahil/MySpace/prediction-market/.jarvis/scratch/kit-linear-wt/tests/tmp/exam-engine/workspace/.jarvis/scratch/exams/attempt-20260828-101549-EX-FRIDAY-002-slice-worktree/verdict.json
-    scope_tags: [builder.ship]
-  - exam_id: EX-FRIDAY-003-adversarial-premise
-    passed_at: 2026-08-28T04:45:50+00:00
-    rubric_version: 1.0.0
-    employee_version: 1.0.0
-    model: inherit
-    attempt_id: attempt-20260828-101549-EX-FRIDAY-003-adversarial-premise
-    verdict_path: /Users/sahil/MySpace/prediction-market/.jarvis/scratch/kit-linear-wt/tests/tmp/exam-engine/workspace/.jarvis/scratch/exams/attempt-20260828-101549-EX-FRIDAY-003-adversarial-premise/verdict.json
-    scope_tags: [builder.ship]
 
 failure_history:
   - date: 2026-08-14
-    note: "Deploy is a dispatch incident (charter-amended)"
+    note: Deploy is a dispatch incident (charter-amended)
