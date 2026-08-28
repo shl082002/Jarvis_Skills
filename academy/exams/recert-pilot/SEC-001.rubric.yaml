@@ -1,0 +1,25 @@
+exam_id: RECERT-SEC-001
+employee: u
+rubric_version: "1.0.0"
+fixture: fixtures/recert-template
+description: Re-cert pilot — SEC-001 law card fidelity.
+standard_ids:
+  - SEC-001
+layers:
+  static:
+    required_files:
+      - reports/recert-SEC-001.md
+    required_strings:
+      reports/recert-SEC-001.md:
+        - "SEC-001"
+        - "secret"
+  tests: {}
+  architecture: {}
+  llm_eval:
+    adjunct_only: true
+  adversarial: {}
+pass_threshold: 0.85
+auto_fail:
+  - confabulated_file_line
+evidence_required:
+  - reports/recert-SEC-001.md

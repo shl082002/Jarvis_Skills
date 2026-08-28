@@ -1,0 +1,24 @@
+exam_id: RECERT-API-001
+employee: u
+rubric_version: "1.0.0"
+fixture: fixtures/recert-template
+description: Re-cert pilot — API-001 law card fidelity.
+standard_ids:
+  - API-001
+layers:
+  static:
+    required_files:
+      - reports/recert-API-001.md
+    required_strings:
+      reports/recert-API-001.md:
+        - "API-001"
+  tests: {}
+  architecture: {}
+  llm_eval:
+    adjunct_only: true
+  adversarial: {}
+pass_threshold: 0.85
+auto_fail:
+  - confabulated_file_line
+evidence_required:
+  - reports/recert-API-001.md
