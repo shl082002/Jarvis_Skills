@@ -43,9 +43,9 @@ Hard budget caps per run/night/house arrive with Phase 2 cost telemetry — as w
 - **Permissions:** worktree-isolated; push/deploy deny-walled; grants never delegable to sub-agents
 - **Mandate:** none client-facing; internal commitments only via slice reports
 - **Wage tier:** Senior (top-class default; downshift allowed on mechanical slices)
-- **Exam record:** *none yet* — certificate required before headless client work (Phase 3: docs drill · live slice · adversarial false-premise mission)
+- **Exam record:** EX-FRIDAY-001…003 passed (static/dry-run pipeline) · scopes `builder.docs`, `builder.ship` · pinned model `inherit`
 - **Failure history:** 2026-08-14 "Deploy is a dispatch" incident (assistant-side, charter-amended) · venv-symlink live-server incident (guard now in standing orders)
-- **Version:** v1.0 (this ratification) → v1.1 on first Board-examined certificate
+- **Version:** v1.1.0 (Board issue 2026-08-28 — Phase 3 exam engine dry-run certificates)
 
 ## 4. Second instance — KAREN, GIT MANAGER (instantiated 2026-08-28 · provisional until exam)
 
@@ -80,8 +80,8 @@ Hard budget caps per run/night/house arrive with Phase 2 cost telemetry — as w
 | Scout | DUM-E | active · junior tier |
 | Librarian | U | active · junior tier · **+ brain.db bookkeeping duties (Session 2)** |
 | Records/Threads | JOCASTA | active · staff tier |
-| Builder | FRIDAY | active · senior · **first in exam queue** |
-| Verifier | EDITH | active · senior |
+| Builder | FRIDAY | active · senior · **v1.1 certificated** (Phase 3) |
+| Verifier | EDITH | active · senior · **v1.1 certificated** (Phase 3) |
 | Stakeholder desk | PEPPER | active · **tier-1 recorder only** — no commitments until client-sim certificate |
 | Ops Butler | HAPPY | active · staff · janitor tick (tier-a grant) lands on his desk |
 | Git Registrar | KAREN (prov.) | **hired on disk 2026-08-28** · `agents/karen.md` · provisional until exam |
