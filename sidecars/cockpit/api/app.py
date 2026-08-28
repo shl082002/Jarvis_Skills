@@ -29,7 +29,7 @@ from store import (
     update_task,
     upsert_run,
 )
-from tracker_sync import export_tracker, import_tracker_if_empty
+from tracker_sync import export_tracker, import_tracker_if_empty, tracker_is_stale
 
 WORKROOM = Path(os.environ.get("JARVIS_WORKROOM", "")).expanduser()
 WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
@@ -75,6 +75,7 @@ def compose() -> dict:
         room_state["fleet"] = ["dum-e", "u", "jocasta", "friday", "edith", "pepper", "happy"]
         room_state["gauntlet"] = read_gauntlet(wr)
         room_state["morning_open"] = read_morning(wr)
+        room_state["stale_tracker"] = tracker_is_stale(wr)
     else:
         room_state["tasks"] = []
         room_state["runs"] = []
@@ -391,6 +392,46 @@ def runs_explain(run_id: str) -> dict:
         return {"ok": True, **explain_run(wr, run_id)}
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/recall")
+def api_recall(q: str = "", limit: int = 8) -> dict:
+    from brain import recall, reindex
+
+    wr = _workroom()
+    kit = Path(__file__).resolve().parents[3]
+    if not (wr / "brain.db").is_file():
+        reindex(wr, kit_root=kit, project_root=wr.parent)
+    hits = recall(wr, q, limit=min(limit, 20))
+    return {"ok": True, "query": q, "hits": hits}
+
+
+@app.get("/api/work-orders/next")
+def work_orders_next(kind: str = "", holder: str = "cockpit") -> dict:
+    from work_orders import claim_work_order
+
+    wr = _workroom()
+    row = claim_work_order(wr, holder=holder, kind=kind or None)
+    return {"ok": True, "work_order": row}
+
+
+@app.get("/api/work-orders")
+def work_orders_list(status: str = "") -> dict:
+    from work_orders import list_work_orders
+
+    wr = _workroom()
+    rows = list_work_orders(wr, status=status or None)
+    return {"ok": True, "work_orders": rows}
+
+
+@app.post("/api/janitor/tick")
+def janitor_tick(reindex_brain: bool = False) -> dict:
+    from janitor import tick
+
+    wr = _workroom()
+    kit = Path(__file__).resolve().parents[3]
+    report = tick(wr, kit_root=kit, project_root=wr.parent, reindex_brain=reindex_brain)
+    return {"ok": True, **report}
 
 
 WATCH_FILES = {

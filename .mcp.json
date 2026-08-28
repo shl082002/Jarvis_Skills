@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "jarvis": {
+      "command": "python3",
+      "args": ["${workspaceFolder}/sidecars/cockpit/mcp/server.py"],
+      "env": {
+        "JARVIS_WORKROOM": "${workspaceFolder}/.jarvis"
+      }
+    }
+  }
+}

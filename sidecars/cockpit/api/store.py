@@ -66,7 +66,36 @@ CREATE TABLE IF NOT EXISTS approvals (
   expires_at TEXT,
   consumed_at TEXT
 );
+CREATE TABLE IF NOT EXISTS dispatches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  action TEXT NOT NULL,
+  payload TEXT NOT NULL DEFAULT '{}',
+  consumed_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS work_orders (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  status TEXT NOT NULL,
+  employee TEXT NOT NULL DEFAULT '',
+  exam_id TEXT NOT NULL DEFAULT '',
+  rubric_path TEXT NOT NULL DEFAULT '',
+  sandbox_path TEXT NOT NULL DEFAULT '',
+  verdict_path TEXT NOT NULL DEFAULT '',
+  attempt_id TEXT NOT NULL DEFAULT '',
+  payload TEXT NOT NULL DEFAULT '{}',
+  dedup_key TEXT,
+  lease_holder TEXT,
+  lease_expires_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_work_orders_dedup
+  ON work_orders(dedup_key) WHERE dedup_key IS NOT NULL;
 """
+
+APPROVAL_STATUSES = ("pending", "approved", "rejected", "consumed", "expired")
+PUSH_GRANT_TTL_SECONDS = 600
 
 
 def now_iso() -> str:
@@ -83,8 +112,17 @@ def connect(workroom: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    _migrate(conn)
     conn.commit()
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(agent_runs)")}
+    if "executor_id" not in cols:
+        conn.execute("ALTER TABLE agent_runs ADD COLUMN executor_id TEXT NOT NULL DEFAULT ''")
+    if "executor_type" not in cols:
+        conn.execute("ALTER TABLE agent_runs ADD COLUMN executor_type TEXT NOT NULL DEFAULT ''")
 
 
 def _next_task_n(conn: sqlite3.Connection) -> int:
@@ -232,6 +270,8 @@ def upsert_run(
     phase: str = "build",
     status: str = "running",
     report_path: str = "",
+    executor_id: str = "",
+    executor_type: str = "",
 ) -> dict:
     slug = run_id.strip().lower()
     if not slug:
@@ -247,15 +287,32 @@ def upsert_run(
                 """UPDATE agent_runs SET task_id=COALESCE(?, task_id), role=COALESCE(NULLIF(?,''), role),
                    mission=COALESCE(NULLIF(?,''), mission), phase=?, status=?,
                    report_path=COALESCE(NULLIF(?,''), report_path), last_beat_at=?,
-                   ended_at=COALESCE(?, ended_at)
+                   ended_at=COALESCE(?, ended_at),
+                   executor_id=COALESCE(NULLIF(?,''), executor_id),
+                   executor_type=COALESCE(NULLIF(?,''), executor_type)
                    WHERE id=?""",
-                (task_id, role, mission, phase, status, report_path, ts, ended, slug),
+                (task_id, role, mission, phase, status, report_path, ts, ended, executor_id[:80], executor_type[:40], slug),
             )
         else:
             conn.execute(
-                """INSERT INTO agent_runs(id, task_id, agent_id, role, mission, phase, status, report_path, started_at, last_beat_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,?)""",
-                (slug, task_id, agent_id.strip()[:64], role[:80], mission[:240], phase[:40], status, report_path[:400], ts, ts),
+                """INSERT INTO agent_runs(
+                     id, task_id, agent_id, role, mission, phase, status, report_path,
+                     started_at, last_beat_at, executor_id, executor_type
+                   ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    slug,
+                    task_id,
+                    agent_id.strip()[:64],
+                    role[:80],
+                    mission[:240],
+                    phase[:40],
+                    status,
+                    report_path[:400],
+                    ts,
+                    ts,
+                    executor_id[:80],
+                    executor_type[:40],
+                ),
             )
         emit(conn, "RUN_BEAT", {"id": slug, "status": status, "agent_id": agent_id}, task_id, slug)
         conn.commit()
@@ -281,6 +338,122 @@ def recent_events(workroom: Path, limit: int = 40) -> list[dict]:
                 pass
             out.append(item)
         return out
+    finally:
+        conn.close()
+
+
+def _approval_id() -> str:
+    import uuid
+
+    return f"A-{uuid.uuid4().hex[:12]}"
+
+
+def open_approval(
+    workroom: Path,
+    *,
+    kind: str,
+    reason: str,
+    task_id: str | None = None,
+    ttl_seconds: int = PUSH_GRANT_TTL_SECONDS,
+) -> dict:
+    from datetime import datetime, timedelta, timezone
+
+    kind = kind.strip()[:40]
+    reason = reason.strip()[:500]
+    if not kind:
+        raise ValueError("kind required")
+    if not reason:
+        raise ValueError("reason required")
+    ts = now_iso()
+    expires = (datetime.now(timezone.utc) + timedelta(seconds=ttl_seconds)).isoformat()
+    approval_id = _approval_id()
+    conn = connect(workroom)
+    try:
+        conn.execute(
+            """INSERT INTO approvals(id, kind, status, reason, task_id, opened_at, expires_at)
+               VALUES (?,?,?,?,?,?,?)""",
+            (approval_id, kind, "pending", reason, task_id, ts, expires),
+        )
+        emit(conn, "APPROVAL_OPEN", {"id": approval_id, "kind": kind})
+        conn.commit()
+        row = conn.execute("SELECT * FROM approvals WHERE id = ?", (approval_id,)).fetchone()
+        return dict(row)
+    finally:
+        conn.close()
+
+
+def consume_approval(workroom: Path, *, kind: str = "pre_push") -> dict | None:
+    """Atomically consume one pending, unexpired approval."""
+    from datetime import datetime, timezone
+
+    ts = now_iso()
+    now = datetime.now(timezone.utc)
+    conn = connect(workroom)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        rows = conn.execute(
+            """SELECT * FROM approvals
+               WHERE kind = ? AND status = 'pending' AND consumed_at IS NULL
+               ORDER BY opened_at ASC""",
+            (kind,),
+        ).fetchall()
+        target = None
+        for row in rows:
+            exp = row["expires_at"]
+            if exp:
+                try:
+                    exp_dt = datetime.fromisoformat(exp.replace("Z", "+00:00"))
+                    if exp_dt < now:
+                        conn.execute(
+                            "UPDATE approvals SET status = 'expired' WHERE id = ?",
+                            (row["id"],),
+                        )
+                        continue
+                except ValueError:
+                    continue
+            target = row
+            break
+        if not target:
+            conn.execute("COMMIT")
+            return None
+        conn.execute(
+            "UPDATE approvals SET status = 'consumed', consumed_at = ? WHERE id = ? AND status = 'pending'",
+            (ts, target["id"]),
+        )
+        if conn.total_changes != 1:
+            conn.execute("ROLLBACK")
+            return None
+        emit(conn, "APPROVAL_CONSUME", {"id": target["id"], "kind": kind})
+        conn.commit()
+        row = conn.execute("SELECT * FROM approvals WHERE id = ?", (target["id"],)).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def pending_approval(workroom: Path, *, kind: str = "pre_push") -> dict | None:
+    from datetime import datetime, timezone
+
+    now = datetime.now(timezone.utc)
+    conn = connect(workroom)
+    try:
+        rows = conn.execute(
+            """SELECT * FROM approvals
+               WHERE kind = ? AND status = 'pending' AND consumed_at IS NULL
+               ORDER BY opened_at DESC""",
+            (kind,),
+        ).fetchall()
+        for row in rows:
+            exp = row["expires_at"]
+            if exp:
+                try:
+                    exp_dt = datetime.fromisoformat(exp.replace("Z", "+00:00"))
+                    if exp_dt < now:
+                        continue
+                except ValueError:
+                    continue
+            return dict(row)
+        return None
     finally:
         conn.close()
 

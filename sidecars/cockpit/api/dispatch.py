@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from typing import Any, Optional
 
+from dispatch_queue import enqueue_dispatch, project_dispatch_inbox
 from mode import read_mode
 from store import get_task, list_runs, now_iso, upsert_run
 
@@ -43,12 +44,26 @@ def write_principal_reply(
 
 
 def write_dispatch(workroom: Path, payload: dict[str, Any]) -> Path:
-    path = workroom / "dispatch.json"
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    return path
+    action = str(payload.get("action") or "unknown")
+    enqueue_dispatch(workroom, action, payload)
+    path = project_dispatch_inbox(workroom)
+    if path:
+        return path
+    fallback = workroom / "dispatch.json"
+    fallback.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return fallback
 
 
 def read_dispatch(workroom: Path) -> Optional[dict[str, Any]]:
+    from dispatch_queue import read_latest_dispatch
+
+    latest = read_latest_dispatch(workroom, unconsumed_only=True)
+    if latest:
+        payload = latest.get("payload")
+        if isinstance(payload, dict):
+            out = dict(payload)
+            out["_dispatch_id"] = latest["id"]
+            return out
     path = workroom / "dispatch.json"
     if not path.is_file():
         return None

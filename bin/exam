@@ -73,6 +73,10 @@ for line in text.splitlines():
 PY
 }
 
+sync_work_order_db() {
+  python3 "$LIB/work_order_sync.py" "$WORKROOM" "$1" 2>/dev/null || true
+}
+
 cmd_promote() {
   local wo="$1"
   [ -f "$wo" ] || die "work order not found: $wo"
@@ -106,6 +110,7 @@ wo['status'] = sys.argv[4]
 json.dump(wo, open(sys.argv[1], 'w'), indent=2)
 print(sys.argv[1])
 PY
+  sync_work_order_db "$wo"
 }
 
 cmd_grade() {
@@ -189,6 +194,7 @@ wo['verdict_path'] = sys.argv[2]
 wo['status'] = sys.argv[3]
 json.dump(wo, open(sys.argv[1], 'w'), indent=2)
 PY
+  sync_work_order_db "$wo"
   printf 'verdict: %s\n' "$verdict_path"
   local result
   result=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['result'])" "$verdict_path")

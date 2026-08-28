@@ -46,4 +46,4 @@ bash tests/test-exam-engine.sh
 
 ## Not in v1
 
-Full P2 `control.db` queue (file JSON work-orders until Phase 2 lands) · KAREN/HOWARD/PEPPER exams · all 74 re-certs · live headless examinee runs (Deploy).
+Full P2 `control.db` queue wired (`bin/exam` syncs work orders; `bin/control get-next-work`) · KAREN/HOWARD/PEPPER exams · all 74 re-certs · live headless examinee runs (Deploy).

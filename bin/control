@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# control — Phase 2 substrate CLI (work orders, dispatch queue, push grants)
+set -euo pipefail
+
+_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+KIT="$(cd "$_HERE/.." && pwd)"
+API="$KIT/sidecars/cockpit/api"
+
+find_workroom() {
+  if [ -n "${CLAUDE_PROJECT_DIR:-}" ] && [ -d "$CLAUDE_PROJECT_DIR/.jarvis" ]; then
+    echo "$CLAUDE_PROJECT_DIR/.jarvis"; return
+  fi
+  local d="$PWD"
+  while [ "$d" != "/" ]; do
+    if [ -d "$d/.jarvis" ]; then echo "$d/.jarvis"; return; fi
+    d="$(dirname "$d")"
+  done
+  echo "$KIT/../.jarvis"
+}
+
+WR="$(find_workroom)"
+
+usage() {
+  cat <<EOF
+control — Phase 2 substrate
+
+  get-next-work [--kind exam|client|internal|incident] [--holder NAME]
+  dispatch list [--unconsumed]
+  dispatch consume <id>
+  push-grant open "<reason>"
+  push-grant consume
+  work-order list [--status STATUS]
+  work-order sync <work-order.json>
+EOF
+  exit 2
+}
+
+py() {
+  python3 "$API/control_cli.py" "$WR" "$KIT" "$@"
+}
+
+cmd="${1:-}"
+shift || true
+[ -n "$cmd" ] || usage
+
+case "$cmd" in
+  get-next-work)
+    KIND=""
+    HOLDER="dispatcher"
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --kind) KIND="$2"; shift 2 ;;
+        --holder) HOLDER="$2"; shift 2 ;;
+        *) break ;;
+      esac
+    done
+    py get-next-work "$KIND" "$HOLDER"
+    ;;
+  dispatch)
+    sub="${1:-}"; shift || true
+    case "$sub" in
+      list)
+        UNCON=0
+        [ "${1:-}" = "--unconsumed" ] && UNCON=1
+        py dispatch-list "$UNCON"
+        ;;
+      consume)
+        ID="${1:-}"; [ -n "$ID" ] || usage
+        py dispatch-consume "$ID"
+        ;;
+      *) usage ;;
+    esac
+    ;;
+  push-grant)
+    sub="${1:-}"; shift || true
+    case "$sub" in
+      open)
+        WHY="${*:-}"; [ -n "$WHY" ] || usage
+        py push-grant-open "$WHY"
+        ;;
+      consume)
+        py push-grant-consume
+        ;;
+      *) usage ;;
+    esac
+    ;;
+  work-order)
+    sub="${1:-}"; shift || true
+    case "$sub" in
+      list)
+        STATUS="${1:-}"
+        py work-order-list "$STATUS"
+        ;;
+      sync)
+        WO="${1:-}"; [ -f "$WO" ] || { echo "control: file not found: $WO" >&2; exit 1; }
+        py work-order-sync "$WO"
+        ;;
+      *) usage ;;
+    esac
+    ;;
+  -h|--help|help) usage ;;
+  *) usage ;;
+esac

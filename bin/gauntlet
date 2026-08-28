@@ -236,6 +236,14 @@ cmd_push_ok() {
   [ -z "$why" ] && { say "usage: gauntlet push-ok \"<what is being pushed and why>\""; exit 1; }
   mkdir -p "$RUN"
   printf '%s\n' "$why" > "$RUN/PUSH_GRANT"
+  # Dual-write to control.db approvals (Phase 2 — orphaned table now wired)
+  local ctl=""
+  for candidate in "$ROOT/kit/bin/control" "$ROOT/bin/control" "$DIR/../bin/control"; do
+    [ -x "$candidate" ] && ctl="$candidate" && break
+  done
+  if [ -n "$ctl" ]; then
+    "$ctl" push-grant open "$why" >/dev/null 2>&1 || true
+  fi
   say "${c_grn}🟣 PUSH GRANT OPEN${c_off} — ${why}"
   say "   ONE push · expires in 10 minutes · consumed on use."
   say "   Mainline and force-pushes stay refused even with this open."

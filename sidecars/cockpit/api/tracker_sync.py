@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
-from store import LANES, connect, create_task, list_tasks, _next_task_n
+from store import LANES, connect, create_task, list_tasks, now_iso, _next_task_n
 
 ITEM_RE = re.compile(
     r"^- \*\*(T-\d+)\*\*\s*·\s*(.+)$",
@@ -87,6 +87,26 @@ def import_tracker_if_empty(workroom: Path) -> int:
     return imported
 
 
+def tracker_is_stale(workroom: Path) -> bool:
+    """True when TRACKER.md is newer than last store export."""
+    path = workroom / "TRACKER.md"
+    if not path.is_file():
+        return False
+    conn = connect(workroom)
+    try:
+        row = conn.execute("SELECT value FROM meta WHERE key = 'tracker_export_at'").fetchone()
+        if not row:
+            return True
+        try:
+            exported = datetime.fromisoformat(row["value"].replace("Z", "+00:00"))
+        except ValueError:
+            return True
+        mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
+        return mtime > exported
+    finally:
+        conn.close()
+
+
 def export_tracker(workroom: Path) -> None:
     tasks = list_tasks(workroom)
     conn = connect(workroom)
@@ -123,3 +143,12 @@ def export_tracker(workroom: Path) -> None:
         f"## DONE — recent (pruned at day-close)\n{bullets('done')}"
     )
     (workroom / "TRACKER.md").write_text(md, encoding="utf-8")
+    conn = connect(workroom)
+    try:
+        conn.execute(
+            "INSERT OR REPLACE INTO meta(key, value) VALUES ('tracker_export_at', ?)",
+            (now_iso(),),
+        )
+        conn.commit()
+    finally:
+        conn.close()

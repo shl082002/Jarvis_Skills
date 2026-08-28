@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# recall — brain.db FTS search (Phase 2 / CB-3)
+set -euo pipefail
+
+_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+KIT="$(cd "$_HERE/.." && pwd)"
+API="$KIT/sidecars/cockpit/api"
+
+find_workroom() {
+  if [ -n "${CLAUDE_PROJECT_DIR:-}" ] && [ -d "$CLAUDE_PROJECT_DIR/.jarvis" ]; then
+    echo "$CLAUDE_PROJECT_DIR/.jarvis"; return
+  fi
+  local d="$PWD"
+  while [ "$d" != "/" ]; do
+    if [ -d "$d/.jarvis" ]; then echo "$d/.jarvis"; return; fi
+    d="$(dirname "$d")"
+  done
+  echo "$KIT/../.jarvis"
+}
+
+WR="$(find_workroom)"
+QUERY="${*:-}"
+[ -n "$QUERY" ] || { echo "usage: recall <query>" >&2; exit 2; }
+
+cd "$API"
+python3 - <<PY "$WR" "$QUERY" "$KIT"
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(".").resolve()))
+from brain import recall, reindex
+
+wr = Path(sys.argv[1])
+query = sys.argv[2]
+kit = Path(sys.argv[3])
+if not (wr / "brain.db").is_file():
+    project = wr.parent
+    n = reindex(wr, kit_root=kit, project_root=project)
+    print(f"recall: indexed {n} docs", file=sys.stderr)
+hits = recall(wr, query, limit=10)
+for h in hits:
+    print(f"{h.get('root')}:{h.get('path')}")
+    print(f"  {h.get('snippet','').strip()}")
+PY

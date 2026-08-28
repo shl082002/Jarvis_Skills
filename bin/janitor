@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# janitor — tier (a) tick: reap leases, export tracker, optional brain reindex
+set -euo pipefail
+
+_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+KIT="$(cd "$_HERE/.." && pwd)"
+API="$KIT/sidecars/cockpit/api"
+
+find_workroom() {
+  if [ -n "${CLAUDE_PROJECT_DIR:-}" ] && [ -d "$CLAUDE_PROJECT_DIR/.jarvis" ]; then
+    echo "$CLAUDE_PROJECT_DIR/.jarvis"; return
+  fi
+  local d="$PWD"
+  while [ "$d" != "/" ]; do
+    if [ -d "$d/.jarvis" ]; then echo "$d/.jarvis"; return; fi
+    d="$(dirname "$d")"
+  done
+  echo "$KIT/../.jarvis"
+}
+
+WR="$(find_workroom)"
+REINDEX=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --reindex-brain) REINDEX=1; shift ;;
+    *) break ;;
+  esac
+done
+
+cd "$API"
+python3 - <<PY "$WR" "$KIT" "$REINDEX"
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(".").resolve()))
+from janitor import tick
+
+wr = Path(sys.argv[1])
+kit = Path(sys.argv[2])
+reindex = bool(int(sys.argv[3]))
+report = tick(wr, kit_root=kit, project_root=wr.parent, reindex_brain=reindex)
+print(json.dumps(report, indent=2))
+PY
