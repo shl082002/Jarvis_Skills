@@ -1,4 +1,8 @@
-"""Janitor tick (tier a) — reap leases, export tracker, optional brain reindex."""
+"""Janitor tick (tier a) — reap leases, export tracker, optional brain reindex.
+
+CONSTITUTIONAL: never claims, promotes, or executes work orders.
+Only reap_expired_leases (running→queued) and record hygiene.
+"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -7,7 +11,7 @@ from typing import Any
 from brain import reindex
 from store import connect, now_iso
 from tracker_sync import export_tracker, tracker_is_stale
-from work_orders import reap_expired_leases
+from work_orders import list_work_orders, reap_expired_leases
 
 
 def tick(
@@ -17,12 +21,34 @@ def tick(
     project_root: Path | None = None,
     reindex_brain: bool = False,
 ) -> dict[str, Any]:
-    report: dict[str, Any] = {"at": now_iso(), "reaped": [], "stale_tracker": False, "brain_docs": 0}
+    before_running = {
+        w["id"] for w in list_work_orders(workroom, status="running", limit=500)
+    }
+    report: dict[str, Any] = {
+        "at": now_iso(),
+        "reaped": [],
+        "stale_tracker": False,
+        "brain_docs": 0,
+        "promoted": [],  # must stay empty — tier (a) invariant
+        "claimed": [],
+    }
     report["reaped"] = reap_expired_leases(workroom)
     report["stale_tracker"] = tracker_is_stale(workroom)
     export_tracker(workroom)
     if reindex_brain:
         report["brain_docs"] = reindex(workroom, kit_root=kit_root, project_root=project_root)
+
+    after = list_work_orders(workroom, limit=500)
+    newly_running = [
+        w["id"]
+        for w in after
+        if w.get("status") == "running" and w["id"] not in before_running
+    ]
+    if newly_running:
+        raise RuntimeError(
+            f"janitor tier (a) violated: newly running work orders {newly_running}"
+        )
+
     conn = connect(workroom)
     try:
         conn.execute(

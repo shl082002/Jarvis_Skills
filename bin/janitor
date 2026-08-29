@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# janitor — tier (a) tick: reap leases, export tracker, optional brain reindex
+# janitor — Phase 4a tier (a) tick + launchd arm
+#   janitor tick [--reindex-brain]   # default when no subcommand
+#   janitor arm [--interval SECS]    # Off→On launchd (macOS); never executes work
+#   janitor disarm
+#   janitor status
 set -euo pipefail
 
 _HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -7,6 +11,9 @@ KIT="$(cd "$_HERE/.." && pwd)"
 API="$KIT/sidecars/cockpit/api"
 
 find_workroom() {
+  if [ -n "${JARVIS_WORKROOM:-}" ] && [ -d "$JARVIS_WORKROOM" ]; then
+    echo "$JARVIS_WORKROOM"; return
+  fi
   if [ -n "${CLAUDE_PROJECT_DIR:-}" ] && [ -d "$CLAUDE_PROJECT_DIR/.jarvis" ]; then
     echo "$CLAUDE_PROJECT_DIR/.jarvis"; return
   fi
@@ -19,24 +26,82 @@ find_workroom() {
 }
 
 WR="$(find_workroom)"
-REINDEX=0
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --reindex-brain) REINDEX=1; shift ;;
-    *) break ;;
-  esac
-done
+CMD="${1:-tick}"
+shift || true
 
-cd "$API"
-python3 - <<PY "$WR" "$KIT" "$REINDEX"
+case "$CMD" in
+  tick|--reindex-brain)
+    REINDEX=0
+    if [ "$CMD" = "--reindex-brain" ]; then REINDEX=1; fi
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --reindex-brain) REINDEX=1; shift ;;
+        *) break ;;
+      esac
+    done
+    cd "$API"
+    python3 - <<PY "$WR" "$KIT" "$REINDEX"
 import json, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(".").resolve()))
 from janitor import tick
-
 wr = Path(sys.argv[1])
 kit = Path(sys.argv[2])
 reindex = bool(int(sys.argv[3]))
-report = tick(wr, kit_root=kit, project_root=wr.parent, reindex_brain=reindex)
-print(json.dumps(report, indent=2))
+print(json.dumps(tick(wr, kit_root=kit, project_root=wr.parent, reindex_brain=reindex), indent=2))
 PY
+    ;;
+  arm)
+    INTERVAL=30
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --interval) INTERVAL="$2"; shift 2 ;;
+        *) echo "janitor arm: unknown $1" >&2; exit 2 ;;
+      esac
+    done
+    cd "$API"
+    python3 - <<PY "$WR" "$INTERVAL"
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(".").resolve()))
+from janitor_schedule import set_janitor
+print(json.dumps(set_janitor(Path(sys.argv[1]), True, interval_seconds=int(sys.argv[2]), telegram_alerts=False), indent=2))
+PY
+    ;;
+  disarm)
+    cd "$API"
+    python3 - <<PY "$WR"
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(".").resolve()))
+from janitor_schedule import set_janitor
+print(json.dumps(set_janitor(Path(sys.argv[1]), False), indent=2))
+PY
+    ;;
+  status)
+    cd "$API"
+    python3 - <<PY "$WR"
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(".").resolve()))
+from janitor_schedule import read_janitor
+print(json.dumps(read_janitor(Path(sys.argv[1])), indent=2))
+PY
+    ;;
+  -h|--help|help)
+    cat <<EOF
+janitor — Night Shift tier (a)
+
+  tick [--reindex-brain]   one reap/hygiene pass (never promotes work)
+  arm [--interval 30]      load launchd StartInterval (macOS); Off until armed
+  disarm                   unload launchd
+  status                   show JANITOR.json
+
+Telegram alerts stay Off (P4-2) until founder flips.
+EOF
+    ;;
+  *)
+    echo "janitor: unknown command $CMD (try tick|arm|disarm|status)" >&2
+    exit 2
+    ;;
+esac
