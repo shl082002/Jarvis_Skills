@@ -20,6 +20,7 @@ def tick(
     kit_root: Path | None = None,
     project_root: Path | None = None,
     reindex_brain: bool = False,
+    export_tracker_md: bool = False,
 ) -> dict[str, Any]:
     before_running = {
         w["id"] for w in list_work_orders(workroom, status="running", limit=500)
@@ -31,10 +32,15 @@ def tick(
         "brain_docs": 0,
         "promoted": [],  # must stay empty — tier (a) invariant
         "claimed": [],
+        "tracker_exported": False,
     }
     report["reaped"] = reap_expired_leases(workroom)
     report["stale_tracker"] = tracker_is_stale(workroom)
-    export_tracker(workroom)
+    # Default Off: every-30s export was wiping hand-edited TRACKER (lab incident 2026-08-29).
+    # Opt in with export_tracker_md=True / CLI --export-tracker when store is write authority.
+    if export_tracker_md:
+        export_tracker(workroom)
+        report["tracker_exported"] = True
     if reindex_brain:
         report["brain_docs"] = reindex(workroom, kit_root=kit_root, project_root=project_root)
 

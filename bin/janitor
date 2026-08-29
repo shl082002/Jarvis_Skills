@@ -41,17 +41,20 @@ CMD="${1:-tick}"
 shift || true
 
 case "$CMD" in
-  tick|--reindex-brain)
+  tick|--reindex-brain|--export-tracker)
     REINDEX=0
+    EXPORT=0
     if [ "$CMD" = "--reindex-brain" ]; then REINDEX=1; fi
+    if [ "$CMD" = "--export-tracker" ]; then EXPORT=1; fi
     while [ $# -gt 0 ]; do
       case "$1" in
         --reindex-brain) REINDEX=1; shift ;;
+        --export-tracker) EXPORT=1; shift ;;
         *) break ;;
       esac
     done
     cd "$API"
-    python3 - <<PY "$WR" "$KIT" "$REINDEX"
+    python3 - <<PY "$WR" "$KIT" "$REINDEX" "$EXPORT"
 import json, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(".").resolve()))
@@ -59,7 +62,8 @@ from janitor import tick
 wr = Path(sys.argv[1])
 kit = Path(sys.argv[2])
 reindex = bool(int(sys.argv[3]))
-print(json.dumps(tick(wr, kit_root=kit, project_root=wr.parent, reindex_brain=reindex), indent=2))
+export = bool(int(sys.argv[4]))
+print(json.dumps(tick(wr, kit_root=kit, project_root=wr.parent, reindex_brain=reindex, export_tracker_md=export), indent=2))
 PY
     ;;
   arm)
