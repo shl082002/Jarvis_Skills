@@ -7,7 +7,18 @@
 set -euo pipefail
 
 _HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-KIT="$(cd "$_HERE/.." && pwd)"
+# Butler copy lives in .jarvis/bin → kit stage is sibling kit/
+# Checkout copy lives in <kit>/bin → parent is kit root
+if [[ -d "$_HERE/../sidecars/cockpit/api" ]]; then
+  KIT="$(cd "$_HERE/.." && pwd)"
+elif [[ -d "$_HERE/kit/sidecars/cockpit/api" ]]; then
+  KIT="$(cd "$_HERE/kit" && pwd)"
+elif [[ -d "$_HERE/../kit/sidecars/cockpit/api" ]]; then
+  KIT="$(cd "$_HERE/../kit" && pwd)"
+else
+  echo "janitor: cockpit api not found near $_HERE" >&2
+  exit 1
+fi
 API="$KIT/sidecars/cockpit/api"
 
 find_workroom() {
