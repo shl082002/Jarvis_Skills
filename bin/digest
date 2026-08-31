@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# digest — Phase 4c morning digest (consolidated truth + ruling queue)
+#   digest write [workroom]   # → .jarvis/inbox/morning.md
+#   digest json [workroom]    # stdout JSON
+set -euo pipefail
+
+_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -d "$_HERE/../sidecars/cockpit/api" ]]; then
+  KIT="$(cd "$_HERE/.." && pwd)"
+elif [[ -d "$_HERE/kit/sidecars/cockpit/api" ]]; then
+  KIT="$(cd "$_HERE/kit" && pwd)"
+elif [[ -d "$_HERE/../kit/sidecars/cockpit/api" ]]; then
+  KIT="$(cd "$_HERE/../kit" && pwd)"
+else
+  echo "digest: cockpit api not found near $_HERE" >&2
+  exit 1
+fi
+API="$KIT/sidecars/cockpit/api"
+
+find_workroom() {
+  if [[ -n "${JARVIS_WORKROOM:-}" ]] && [[ -d "$JARVIS_WORKROOM" ]]; then
+    echo "$JARVIS_WORKROOM"; return
+  fi
+  local d="$PWD"
+  while [[ "$d" != "/" ]]; do
+    if [[ -d "$d/.jarvis" ]]; then echo "$d/.jarvis"; return; fi
+    d="$(dirname "$d")"
+  done
+  echo "$KIT/../.jarvis"
+}
+
+WR="$(find_workroom "${1:-}")"
+CMD="${1:-write}"
+[[ "$CMD" == "write" || "$CMD" == "json" ]] && { shift || true; WR="$(find_workroom "${1:-}")"; } || true
+
+case "$CMD" in
+  write)
+    cd "$API"
+    python3 - <<PY "$WR" "$KIT"
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(".").resolve()))
+from digest import write_inbox
+wr = Path(sys.argv[1])
+kit = Path(sys.argv[2])
+path = write_inbox(wr, kit_root=kit)
+print(path)
+PY
+    ;;
+  json)
+    cd "$API"
+    python3 - <<PY "$WR" "$KIT"
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(".").resolve()))
+from digest import compose
+wr = Path(sys.argv[1])
+kit = Path(sys.argv[2])
+print(json.dumps(compose(wr, kit_root=kit), indent=2))
+PY
+    ;;
+  *)
+    echo "usage: digest write|json [workroom]" >&2
+    exit 2
+    ;;
+esac

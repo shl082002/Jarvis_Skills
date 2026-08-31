@@ -129,12 +129,42 @@ def telegram_ping(wr: Path, preview: str) -> None:
         print(f"morning-open: telegram skip — {type(exc).__name__}", flush=True)
 
 
+def kit_root() -> Path | None:
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        api = parent / "sidecars" / "cockpit" / "api"
+        if api.is_dir() and (api / "digest.py").is_file():
+            return parent
+        api = parent / "kit" / "sidecars" / "cockpit" / "api"
+        if api.is_dir() and (api / "digest.py").is_file():
+            return parent / "kit"
+    return None
+
+
+def write_digest(wr: Path) -> str | None:
+    kit = kit_root()
+    if not kit:
+        return None
+    api = kit / "sidecars" / "cockpit" / "api"
+    if not (api / "digest.py").is_file():
+        return None
+    import sys
+
+    sys.path.insert(0, str(api))
+    from digest import write_inbox
+
+    path = write_inbox(wr, kit_root=kit)
+    return path.read_text(encoding="utf-8")
+
+
 def main() -> None:
     wr = find_workroom()
     (wr / "inbox").mkdir(parents=True, exist_ok=True)
     (wr / "logs").mkdir(parents=True, exist_ok=True)
-    body = recollect(wr)
-    (wr / "inbox" / "morning.md").write_text(body, encoding="utf-8")
+    body = write_digest(wr)
+    if not body:
+        body = recollect(wr)
+        (wr / "inbox" / "morning.md").write_text(body, encoding="utf-8")
     write_mode(wr)
     lights_on(wr)
     telegram_ping(wr, body)

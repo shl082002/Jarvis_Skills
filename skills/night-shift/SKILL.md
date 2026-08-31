@@ -37,6 +37,15 @@ Caps (`.jarvis/run/DREAM.json`): `max_enqueue_per_night`, `max_concurrent`, `nig
 - Claim holder: `dreamer`
 - Execution: `bin/exam run` on sandbox — no push, no deploy, no headless Claude (that's 4d)
 
+## Morning digest (4c)
+
+```bash
+bin/digest write [workroom]   # → .jarvis/inbox/morning.md
+bin/digest json [workroom]
+```
+
+`bin/morning-open` uses digest when kit API is present (ruling queue + night report + services).
+
 ## Rulings
 
-See `.jarvis/chronicle/2026-08-29/phase4-lean-ruled.md`.
+See `.jarvis/chronicle/2026-08-29/phase4-lean-ruled.md`. **4d dispatcher** and **4e certificate rule** deferred — lean close is 4a+4b+4c.
