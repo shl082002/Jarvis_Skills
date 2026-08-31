@@ -56,23 +56,32 @@ PY
     ;;
   status)
     cd "$API"
-    python3 - <<PY "$WR"
+    python3 - <<PY "$WR" "$KIT"
 import json, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(".").resolve()))
 from dreaming import in_night_window, load_queue, queue_path, read_config
 from work_orders import list_work_orders
 wr = Path(sys.argv[1])
+kit = Path(sys.argv[2])
 cfg = read_config(wr)
 queued = list_work_orders(wr, status="queued")
 exams = [w for w in queued if w.get("kind") == "exam"]
+try:
+    queue_count = len(load_queue(wr, kit))
+except FileNotFoundError as exc:
+    queue_count = 0
+    queue_error = str(exc)
+else:
+    queue_error = ""
 print(json.dumps({
     "on": cfg.get("on"),
     "night_window": in_night_window(cfg),
     "night_start_hour": cfg.get("night_start_hour"),
     "night_end_hour": cfg.get("night_end_hour"),
     "queue_file": str(queue_path(wr)),
-    "queue_items": len(load_queue(wr, None)),
+    "queue_items": queue_count,
+    "queue_error": queue_error or None,
     "exam_queued": len(exams),
     "interval_seconds": cfg.get("interval_seconds"),
     "label": cfg.get("label"),
