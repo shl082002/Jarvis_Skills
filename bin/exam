@@ -13,7 +13,17 @@
 #
 set -uo pipefail
 
-KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -d "$_HERE/../academy/exams" ]]; then
+  KIT="$(cd "$_HERE/.." && pwd)"
+elif [[ -d "$_HERE/kit/academy/exams" ]]; then
+  KIT="$(cd "$_HERE/kit" && pwd)"
+elif [[ -d "$_HERE/../kit/academy/exams" ]]; then
+  KIT="$(cd "$_HERE/../kit" && pwd)"
+else
+  echo "exam: academy exams not found near $_HERE" >&2
+  exit 1
+fi
 LIB="$KIT/academy/exams/lib"
 EXAMS="$KIT/academy/exams"
 
