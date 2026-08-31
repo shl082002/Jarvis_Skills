@@ -12,6 +12,11 @@ export type ServiceItem = {
   name: string;
   status: string;
   detail: string;
+  port?: number | null;
+  role?: string | null;
+  notes?: string | null;
+  connects?: string | null;
+  protected?: boolean;
 };
 
 export type ControlTask = {

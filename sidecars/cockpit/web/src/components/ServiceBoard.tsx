@@ -14,15 +14,25 @@ export function ServiceBoard({ items, note }: { items: ServiceItem[]; note?: str
       {err ? <p className={`mb-[0.8vh] text-[0.65rem] ${INK.wait}`}>{err}</p> : null}
       <ul className="space-y-[0.8vh]">
         {items.map((svc) => {
-          const isBoard = svc.name === "cockpit";
+          const isBoard = Boolean(svc.protected);
           return (
             <li
               key={svc.name}
               className={`flex items-center justify-between gap-[1vw] rounded-[0.5rem] border ${INK.line} px-[0.9vw] py-[1vh]`}
             >
-              <div>
+              <div className="min-w-0">
                 <p className="text-[0.9rem] font-medium">{svc.name}</p>
-                <p className={`text-[0.65rem] uppercase tracking-wider ${INK.mute}`}>{svc.status}</p>
+                <p className={`text-[0.65rem] uppercase tracking-wider ${INK.mute}`}>
+                  {svc.role ? `${svc.role} · ` : ""}
+                  {svc.status}
+                  {svc.port ? ` · :${svc.port}` : ""}
+                </p>
+                {svc.detail ? (
+                  <p className={`mt-[0.3vh] truncate text-[0.7rem] ${INK.dim}`}>{svc.detail}</p>
+                ) : null}
+                {svc.connects ? (
+                  <p className={`text-[0.65rem] ${INK.dim}`}>→ {svc.connects}</p>
+                ) : null}
               </div>
               <div className="flex gap-[0.6vw]">
                 <button

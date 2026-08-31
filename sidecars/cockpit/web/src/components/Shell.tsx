@@ -15,6 +15,10 @@ const NAV = [
 export function Shell({ state }: { state: CockpitState }) {
   const occasion = state.occasion ?? "deep";
   const rail = OCCASION_RAIL[occasion] ?? OCCASION_RAIL.deep;
+  const harness =
+    typeof window !== "undefined"
+      ? `${window.location.hostname}:${window.location.port || "3847"}`
+      : "127.0.0.1:3847";
   return (
     <div className="flex h-[100dvh] w-[100vw] overflow-hidden bg-[#0b0e14]">
       <aside className={`w-[0.35rem] shrink-0 ${rail}`} aria-hidden />
@@ -25,7 +29,7 @@ export function Shell({ state }: { state: CockpitState }) {
               Jarvis Mission Control
             </h1>
             <p className={`hidden text-[0.65rem] uppercase tracking-wider sm:block ${INK.mute}`}>
-              {occasion} · {MIX[occasion] ?? MIX.away}
+              {occasion} · {MIX[occasion] ?? MIX.away} · harness {harness}
             </p>
           </div>
           <nav className="hidden items-center gap-[0.4vw] md:flex">

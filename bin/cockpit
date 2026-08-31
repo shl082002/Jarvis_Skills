@@ -21,7 +21,7 @@ HOST="127.0.0.1"
 PORT="${COCKPIT_PORT:-${HEIMDALL_PORT:-3847}}"
 
 usage() {
-  echo "usage: cockpit serve [workroom] | open [workroom] | beat <id> [mission…]" >&2
+  echo "usage: cockpit serve [workroom] | open [workroom] | dev [workroom] | beat <id> [mission…]" >&2
   exit 2
 }
 
@@ -75,7 +75,7 @@ case "$cmd" in
       -d "{\"id\":\"${ID}\",\"role\":\"assistant\",\"mission\":\"${MISSION}\",\"phase\":\"build\",\"status\":\"running\"}"
     echo
     ;;
-  serve|open)
+  serve|open|dev)
     WR="$(find_workroom "${1:-}")"
     ensure_venv
     ensure_ui
@@ -86,6 +86,9 @@ case "$cmd" in
       (sleep 0.6; open "http://${HOST}:${PORT}/") &
     fi
     cd "$API"
+    if [[ "$cmd" == "dev" ]]; then
+      exec "$VENV/bin/uvicorn" app:app --host "$HOST" --port "$PORT" --reload
+    fi
     exec "$VENV/bin/uvicorn" app:app --host "$HOST" --port "$PORT"
     ;;
   *)

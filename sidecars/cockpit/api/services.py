@@ -81,6 +81,25 @@ def list_services(workroom: Path, *, tcp_only: bool = False) -> dict:
     names = _names(workroom)
     if not names:
         return {"items": [], "note": "Nothing registered — greenfield."}
+    board_port = _board_port()
+
+    def item_for(name: str, status: str, detail: str) -> dict:
+        port = _field(workroom, name, "port")
+        role = _field(workroom, name, "role")
+        notes = _field(workroom, name, "notes")
+        connects = _field(workroom, name, "connects")
+        protected = bool(port and port == board_port) or name.startswith("pm-cockpit-")
+        return {
+            "name": name,
+            "status": status,
+            "detail": detail,
+            "port": int(port) if port.isdigit() else None,
+            "role": role or None,
+            "notes": notes or None,
+            "connects": connects or None,
+            "protected": protected,
+        }
+
     if tcp_only:
         items = []
         for name in names:
@@ -88,11 +107,7 @@ def list_services(workroom: Path, *, tcp_only: bool = False) -> dict:
             up = _port_listening(port) if port else False
             status = "up" if up else "down"
             items.append(
-                {
-                    "name": name,
-                    "status": status,
-                    "detail": f"{name} {status} :{port} (tcp)",
-                }
+                item_for(name, status, f":{port} · tcp" if port else "no port")
             )
         return {"items": items, "ok": True, "raw": "tcp-only"}
     code, text = _run(workroom, ["status"], timeout=8)
@@ -110,12 +125,12 @@ def list_services(workroom: Path, *, tcp_only: bool = False) -> dict:
                 else:
                     status = "unknown"
                 break
-        items.append({"name": name, "status": status, "detail": ""})
-    for item in items:
+        detail = ""
         for line in text.splitlines():
-            if item["name"] in line:
-                item["detail"] = line.strip()
+            if name in line:
+                detail = line.strip()
                 break
+        items.append(item_for(name, status, detail))
     return {"items": items, "ok": code == 0, "raw": text[:2000]}
 
 
