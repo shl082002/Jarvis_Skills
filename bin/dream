@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# dream — Phase 4b night exam scheduler (tier b)
+#   dream tick [--force]           # enqueue kind=exam + claim + bin/exam run
+#   dream status
+#   dream arm [--interval SECS]    # Off→On launchd (macOS)
+#   dream disarm
+set -euo pipefail
+
+_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -d "$_HERE/../sidecars/cockpit/api" ]]; then
+  KIT="$(cd "$_HERE/.." && pwd)"
+elif [[ -d "$_HERE/kit/sidecars/cockpit/api" ]]; then
+  KIT="$(cd "$_HERE/kit" && pwd)"
+elif [[ -d "$_HERE/../kit/sidecars/cockpit/api" ]]; then
+  KIT="$(cd "$_HERE/../kit" && pwd)"
+else
+  echo "dream: cockpit api not found near $_HERE" >&2
+  exit 1
+fi
+API="$KIT/sidecars/cockpit/api"
+
+find_workroom() {
+  if [[ -n "${JARVIS_WORKROOM:-}" ]] && [[ -d "$JARVIS_WORKROOM" ]]; then
+    echo "$JARVIS_WORKROOM"; return
+  fi
+  if [[ -n "${CLAUDE_PROJECT_DIR:-}" ]] && [[ -d "$CLAUDE_PROJECT_DIR/.jarvis" ]]; then
+    echo "$CLAUDE_PROJECT_DIR/.jarvis"; return
+  fi
+  local d="$PWD"
+  while [[ "$d" != "/" ]]; do
+    if [[ -d "$d/.jarvis" ]]; then echo "$d/.jarvis"; return; fi
+    d="$(dirname "$d")"
+  done
+  echo "$KIT/../.jarvis"
+}
+
+WR="$(find_workroom)"
+CMD="${1:-}"
+shift || true
+
+case "$CMD" in
+  tick)
+    FORCE=0
+    [[ "${1:-}" == "--force" ]] && { FORCE=1; shift || true; }
+    cd "$API"
+    python3 - <<PY "$WR" "$KIT" "$FORCE"
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(".").resolve()))
+from dreaming import tick
+wr = Path(sys.argv[1])
+kit = Path(sys.argv[2])
+force = bool(int(sys.argv[3]))
+print(json.dumps(tick(wr, kit_root=kit, force=force), indent=2))
+PY
+    ;;
+  status)
+    cd "$API"
+    python3 - <<PY "$WR"
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(".").resolve()))
+from dreaming import in_night_window, load_queue, queue_path, read_config
+from work_orders import list_work_orders
+wr = Path(sys.argv[1])
+cfg = read_config(wr)
+queued = list_work_orders(wr, status="queued")
+exams = [w for w in queued if w.get("kind") == "exam"]
+print(json.dumps({
+    "on": cfg.get("on"),
+    "night_window": in_night_window(cfg),
+    "night_start_hour": cfg.get("night_start_hour"),
+    "night_end_hour": cfg.get("night_end_hour"),
+    "queue_file": str(queue_path(wr)),
+    "queue_items": len(load_queue(wr, None)),
+    "exam_queued": len(exams),
+    "interval_seconds": cfg.get("interval_seconds"),
+    "label": cfg.get("label"),
+    "note": cfg.get("note"),
+}, indent=2))
+PY
+    ;;
+  arm)
+    INTERVAL="${1:-300}"
+    cd "$API"
+    python3 - <<PY "$WR" "$INTERVAL"
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(".").resolve()))
+from dream_schedule import set_dream
+wr = Path(sys.argv[1])
+interval = int(sys.argv[2])
+print(json.dumps(set_dream(wr, True, interval_seconds=interval), indent=2))
+PY
+    ;;
+  disarm)
+    cd "$API"
+    python3 - <<PY "$WR"
+import json, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(".").resolve()))
+from dream_schedule import set_dream
+wr = Path(sys.argv[1])
+print(json.dumps(set_dream(wr, False), indent=2))
+PY
+    ;;
+  *)
+    echo "usage: dream tick [--force] | status | arm [interval] | disarm" >&2
+    exit 2
+    ;;
+esac

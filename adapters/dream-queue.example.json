@@ -1,0 +1,16 @@
+{
+  "items": [
+    {
+      "exam_id": "RECERT-TEST-001",
+      "employee": "u",
+      "rubric_path": "recert-pilot/TEST-001.rubric.yaml",
+      "enabled": true
+    },
+    {
+      "exam_id": "EX-FRIDAY-001-docs-drill",
+      "employee": "friday",
+      "rubric_path": "friday/EX-FRIDAY-001-docs-drill.rubric.yaml",
+      "enabled": false
+    }
+  ]
+}

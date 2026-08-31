@@ -40,10 +40,15 @@ if [[ -d "$KIT/adapters/context-stubs" ]]; then
   echo "  + .jarvis/context/ seeded (project capability layer; fill PRODUCT/STACK/CONVENTIONS)"
 fi
 
+if [[ -f "$KIT/adapters/dream-queue.example.json" && ! -f "$TARGET/.jarvis/dream-queue.json" ]]; then
+  cp "$KIT/adapters/dream-queue.example.json" "$TARGET/.jarvis/dream-queue.json"
+  echo "  + .jarvis/dream-queue.json seeded (edit enabled items for night exams)"
+fi
+
 stub() { [[ -f "$1" ]] || printf '%s\n' "$2" > "$1"; }
 
 # Butler scripts are kit-owned code — refreshed on every install.
-for b in svc gauntlet heimdall cockpit voice-inbox voice-say browse-env morning-open control recall janitor exam; do
+for b in svc gauntlet heimdall cockpit voice-inbox voice-say browse-env morning-open control recall janitor exam dream; do
   if [[ -f "$KIT/bin/$b" ]]; then
     cp "$KIT/bin/$b" "$TARGET/.jarvis/bin/$b"
     chmod +x "$TARGET/.jarvis/bin/$b"
